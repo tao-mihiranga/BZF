@@ -37,10 +37,14 @@ for (const id of ['bhanuka', 'nadeeka']) {
     ok(!!rig.joints[joint], `${id} retains ${joint} animation joint`);
   }
   ok(!!rig.parts.footMeshL && !!rig.parts.footMeshR && !!rig.parts.face, `${id} retains foot-contact and face parts`);
+  ok(rig.parts.torsoMesh?.geometry.type === 'LatheGeometry' && rig.parts.pelvisMesh?.geometry.type === 'LatheGeometry',
+    `${id} uses shaped lathed torso/pelvis geometry instead of plain capsules`);
+  ok(!!rig.parts.fistMeshL && !!rig.parts.fistMeshR, `${id} retains detailed hand meshes`);
 }
 ok(measured.bhanuka.height > measured.nadeeka.height * 1.15, 'Bhanuka is visibly taller than Nadeeka');
-ok(CHARACTERS.bhanuka.hair === 'wavy' && CHARACTERS.bhanuka.faceDef.sharpJaw && CHARACTERS.bhanuka.faceDef.stubble,
-  'Bhanuka uses swept-back hair, a chiseled jaw, and stubble');
+ok(CHARACTERS.bhanuka.hair === 'wavy' && CHARACTERS.bhanuka.faceDef.sharpJaw
+  && CHARACTERS.bhanuka.faceDef.stubble && CHARACTERS.bhanuka.faceDef.serious,
+  'Bhanuka uses swept-back hair, a chiseled jaw, stubble, and a serious expression');
 ok(CHARACTERS.nadeeka.hair === 'curly' && CHARACTERS.nadeeka.faceDef.roundFace
   && CHARACTERS.nadeeka.faceDef.glasses && CHARACTERS.nadeeka.faceDef.beard,
   'Nadeeka uses curly hair, a round face, rectangular glasses, and a full beard');
@@ -48,6 +52,9 @@ ok(CHARACTERS.bhanuka.colors.top === 0x777a7c && CHARACTERS.bhanuka.colors.pants
   'Bhanuka has the gray tee and beige cargo-pant palette');
 ok(CHARACTERS.nadeeka.colors.top === 0x8fb9d9 && CHARACTERS.nadeeka.colors.pants === 0x4b5148,
   'Nadeeka has the blue shirt and dark olive cargo-pant palette');
+ok(CHARACTERS.nadeeka.body.belly > CHARACTERS.nadeeka.body.waist
+  && CHARACTERS.nadeeka.body.forearm > 1 && CHARACTERS.nadeeka.body.height < 1,
+  'Nadeeka retains a stocky build with a fuller midsection and thick forearms');
 
 console.log('\n[B] Ashan proportions and referee details');
 {
@@ -59,6 +66,12 @@ console.log('\n[B] Ashan proportions and referee details');
     'Ashan is between Nadeeka and Bhanuka in height');
   ok(referee.parts.face && referee.parts.footMeshL && referee.parts.footMeshR,
     'Ashan retains face and foot-contact parts');
+  ok(referee.def.faceDef.glasses && referee.def.faceDef.beard && referee.def.faceDef.openSmile
+    && referee.def.colors.top === 0xf2f0e8 && referee.def.colors.navy === 0x17243c,
+    'Ashan retains glasses, beard, smile, white polo, and navy trim');
+  ok(referee.rig.parts.torsoMesh?.geometry.type === 'LatheGeometry'
+    && referee.rig.parts.fistMeshL && referee.rig.parts.fistMeshR,
+    'Ashan uses the refined body and hand geometry');
 }
 
 console.log(`\n${failures === 0 ? 'CHARACTER TESTS PASSED' : failures + ' FAILURE(S)'}\n`);

@@ -28,7 +28,7 @@ export const CHARACTERS = {
     headShape: { x: 1.08, y: 0.96, z: 1.02 },
     faceDef: {
       roundFace: true, glasses: true, glassesThick: true,
-      beard: true, mustache: true, friendly: true,
+      beard: true, mustache: true, friendly: true, trimmedBeard: true,
       browWidth: 5, browColor: '#17110d', facialHairColor: '#17110d',
     },
     body: {
@@ -50,7 +50,7 @@ export const CHARACTERS = {
     tagline: 'The Iron Drum of Galle',
     desc: 'A disciplined storm of fists. Relentless dragon-rush combos, granite jaw and fight-ending hooks.',
     colors: {
-      skin: 0xc98a5e, skinDark: 0xa86b42, hair: 0x11100f,
+      skin: 0xc58b62, skinDark: 0x9f6848, hair: 0x11100f,
       top: 0x777a7c, topDark: 0x5e6265, wrap: 0xd8c49c, accent: 0xd8c49c,
       gloves: 0x303238, pants: 0xd8d0b8, pantsDark: 0xb9b09a,
       leather: 0x3a281d, boots: 0x6b4430, sole: 0x241c17,
@@ -60,7 +60,7 @@ export const CHARACTERS = {
     hair: 'wavy',
     headShape: { x: 0.92, y: 1.06, z: 0.98 },
     faceDef: {
-      sharpJaw: true, mustache: true, stubble: true, deepSet: true,
+      sharpJaw: true, serious: true, mustache: true, stubble: true, deepSet: true,
       browWidth: 7, browColor: '#11100f', facialHairColor: '#11100f',
     },
     body: {

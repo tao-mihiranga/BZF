@@ -36,6 +36,7 @@ const REF_DEF = {
 
 export class Referee {
   constructor(scene) {
+    this.def = REF_DEF;
     this.rig = buildHumanoid(REF_DEF, { referee: true });
     this.group = this.rig.group;
     this.joints = this.rig.joints;

@@ -16,15 +16,16 @@ python3 -m http.server 8080
 ```
 
 On a phone, serve the folder from your computer and open the displayed
-`http://<your-ip>:8080` address in the mobile browser. Landscape is recommended;
-a rotate hint appears in portrait.
+`http://<your-ip>:8080` address in the mobile browser. Portrait and landscape
+layouts are supported, including phone safe-area insets; a rotate hint appears
+in portrait.
 
 ## Controls
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
 | Move | Drag the floating joystick (left side) | Arrow keys / WASD |
-| Jump | Tap joystick up | `W` / `↑` |
+| Jump | Drag joystick up | `W` / `↑` |
 | Punch | PUNCH button | `J` |
 | Kick | KICK button | `K` |
 | Special (50 meter) | SPECIAL button | `L` |
@@ -57,6 +58,6 @@ package, then run the full suite:
 
 ```bash
 npm install
-npm test             # characters, combat, arena/effects, and full game-flow tests
+npm test             # characters, combat, arena, game-flow, and mobile regression tests
 npm run test:range   # move range tuning probe
 ```

@@ -6,6 +6,102 @@ import { CHARACTERS } from './config.js';
 import { clamp, formatTime } from './utils.js';
 
 const $ = (id) => document.getElementById(id);
+let lastSharedTap = -Infinity;
+
+// Bind one logical tap to pointer/touch input and the later compatibility
+// click. In particular, do not let a button tap also activate its parent screen.
+export function bindTap(el, fn) {
+  const supportsPointer = typeof window !== 'undefined' && typeof window.PointerEvent === 'function';
+  let lastActivation = -Infinity;
+  let suppressNextClick = false;
+  let pointer = null;
+  let touch = null;
+
+  const consume = (e) => {
+    if (e.cancelable !== false && e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+  };
+  const activate = (e) => {
+    lastActivation = Date.now();
+    lastSharedTap = lastActivation;
+    consume(e);
+    fn(e);
+  };
+  const suppressClick = (e) => {
+    suppressNextClick = false;
+    consume(e);
+  };
+
+  if (supportsPointer) {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (e.stopPropagation) e.stopPropagation();
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      const start = pointer;
+      pointer = null;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 14) {
+        suppressNextClick = true;
+        return;
+      }
+      activate(e);
+    });
+    el.addEventListener('pointercancel', () => {
+      pointer = null;
+      suppressNextClick = true;
+    });
+  } else {
+    el.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      touch = { id: t.identifier, x: t.clientX, y: t.clientY };
+      if (e.stopPropagation) e.stopPropagation();
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (!touch) return;
+      for (const t of e.changedTouches || []) {
+        if (t.identifier === touch.id && Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > 14) {
+          touch = null;
+          suppressNextClick = true;
+        }
+      }
+    }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (!touch) return;
+      let ended = null;
+      for (const t of e.changedTouches || []) {
+        if (t.identifier === touch.id) ended = t;
+      }
+      if (!ended) return;
+      const moved = Math.hypot(ended.clientX - touch.x, ended.clientY - touch.y) > 14;
+      touch = null;
+      if (moved) { suppressNextClick = true; return; }
+      activate(e);
+    }, { passive: false });
+    el.addEventListener('touchcancel', () => {
+      touch = null;
+      suppressNextClick = true;
+    });
+  }
+
+  el.addEventListener('click', (e) => {
+    // Pointerup/touchend and the synthesized click are one physical action.
+    // Mouse-like clicks share timing across parent/child handlers because a
+    // screen change can retarget the click. Keyboard clicks retain their own
+    // immediate accessibility path.
+    const now = Date.now();
+    const recent = e.detail === 0
+      ? now - lastActivation < 500
+      : now - lastSharedTap < 500;
+    if (suppressNextClick || recent) {
+      suppressClick(e);
+      return;
+    }
+    activate(e);
+  });
+}
 
 export class UI {
   constructor() {
@@ -38,12 +134,17 @@ export class UI {
 
   init(cb) {
     this.cb = cb;
-    const tap = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    const tap = (id, fn) => {
+      const el = $(id);
+      if (el) bindTap(el, fn);
+    };
 
+    tap('btn-start', () => cb.onStart());
     tap('screen-title', () => cb.onStart());
     tap('btn-fight', () => { if (this.selected) cb.onFight(this.selected); });
     tap('btn-back-title', () => cb.onMenu());
     tap('screen-vs', () => cb.onSkipVS());
+    tap('btn-continue', () => cb.onSkipVS());
     tap('btn-rematch', () => cb.onRematch());
     tap('btn-change', () => cb.onSelectScreen());
     tap('btn-menu', () => cb.onMenu());
@@ -72,7 +173,7 @@ export class UI {
         <div class="card-special">★ ${c.specialName}<span>${c.specialSub}</span></div>
         <div class="card-desc">${c.desc}</div>
         <div class="card-cta">SELECT</div>`;
-      card.addEventListener('click', () => {
+      tap('card-' + id, () => {
         this.select(id);
         cb.onSelect(id);
       });
@@ -87,6 +188,7 @@ export class UI {
     window.addEventListener('resize', checkOrientation);
     this._checkOrientation = checkOrientation;
     this.dismissHint = () => { this._hintOn = false; this.els.rotateHint.classList.remove('show'); };
+    checkOrientation();
   }
 
   _statBar(label, v) {
@@ -107,7 +209,7 @@ export class UI {
     for (const k in this.els.screens) {
       this.els.screens[k].classList.toggle('visible', k === name);
     }
-    if (name) this.dismissHint();
+    if (name && name !== 'title' && name !== 'loading') this.dismissHint();
   }
 
   showControls(on) {
