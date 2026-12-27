@@ -33,6 +33,7 @@ export class Fighter {
     this.vy = 0;
     this.yaw = opts.yaw ?? 0;
     this.faceDir = opts.faceDir ?? 1;
+    this.showcase = !!opts.showcase;
 
     this.hp = MAX_HP;
     this.meter = 0;
@@ -246,9 +247,16 @@ export class Fighter {
   }
 
   resetForRound(x, yaw) {
+    this.showcase = false;
     this.pos.set(x, 0, 0);
     this.vel.set(0, 0, 0);
     this.vy = 0;
+    this.grounded = true;
+    this.airAttack = false;
+    this.move = null;
+    this.moveT = 0;
+    this.hitDone = false;
+    this._pinY = 0;
     this.yaw = yaw;
     this.faceDir = Math.sign(Math.cos(yaw)) || 1;
     this.hp = MAX_HP;
@@ -280,11 +288,13 @@ export class Fighter {
     switch (this.state) {
       case 'idle':
       case 'walk': {
-        // face opponent
-        const dx = opp.pos.x - this.pos.x;
-        this.faceDir = dx >= 0 ? 1 : -1;
-        const targetYaw = this.faceDir > 0 ? Math.PI / 2 : -Math.PI / 2;
-        this.yaw = dampAngle(this.yaw, targetYaw, 14, dt);
+        // Showcase fighters face the camera; combat fighters face opponent.
+        if (!this.showcase) {
+          const dx = opp.pos.x - this.pos.x;
+          this.faceDir = dx >= 0 ? 1 : -1;
+          const targetYaw = this.faceDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          this.yaw = dampAngle(this.yaw, targetYaw, 14, dt);
+        }
 
         if (intent.special) { if (this.startSpecial()) break; }
         if (intent.punch) {

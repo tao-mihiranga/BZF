@@ -55,13 +55,36 @@ function cylinder(parent, rt, rb, h, material, position, segments = 14, rotation
   return addMesh(parent, new THREE.CylinderGeometry(rt, rb, h, segments), material, position, [1, 1, 1], rotation);
 }
 
+function lathe(parent, profile, material, position = [0, 0, 0], scale = [1, 1, 1], segments = 16) {
+  const points = profile.map(([radius, y]) => new THREE.Vector2(Math.max(0.001, radius), y));
+  const geometry = new THREE.LatheGeometry(points, segments);
+  geometry.computeVertexNormals();
+  return addMesh(parent, geometry, material, position, scale);
+}
+
 function torus(parent, r, tube, material, position, rotation = [Math.PI / 2, 0, 0], arc = TAU) {
   return addMesh(parent, new THREE.TorusGeometry(r, tube, 8, 20, arc), material, position, [1, 1, 1], rotation);
 }
 
 function limb(parent, r, len, material) {
-  const geo = new THREE.CapsuleGeometry(r, len, 6, 12);
+  // A rounded, tapered lathe reads as muscle/cloth rather than a uniform
+  // capsule. The joint remains at the origin and the far end stays at the
+  // same distance as the old capsule, preserving the animation rig.
+  const profile = [
+    [0.001, -len / 2 - r],
+    [r * 0.55, -len / 2 - r * 0.82],
+    [r * 0.92, -len / 2 - r * 0.45],
+    [r, -len / 2],
+    [r * 0.88, -len * 0.18],
+    [r * 0.78, len * 0.22],
+    [r * 0.88, len / 2],
+    [r * 0.92, len / 2 + r * 0.45],
+    [r * 0.55, len / 2 + r * 0.82],
+    [0.001, len / 2 + r],
+  ];
+  const geo = new THREE.LatheGeometry(profile.map(([radius, y]) => new THREE.Vector2(radius, y)), 12);
   geo.translate(0, -(len / 2 + r), 0);
+  geo.computeVertexNormals();
   return addMesh(parent, geo, material);
 }
 
@@ -261,13 +284,30 @@ function addArmDetails(sh, el, fist, def, side, mats, B) {
     }
   }
 
-  // Fingerless tactical gloves for Bhanuka; bare wrapped hands for Nadeeka/Ashan.
+  // Individual fingers and a thumb keep hands from reading as plain spheres.
+  // Bhanuka keeps exposed fingers through his fingerless gloves; Nadeeka's
+  // beige wraps sit over the palm while his fingers remain visible.
+  const handScale = B.hand || 1;
+  for (let i = 0; i < 4; i++) {
+    sphere(
+      fist, 0.010 * B.bulk * handScale, skin,
+      [(i - 1.5) * 0.017 * handScale, -0.022, 0.047 * handScale],
+      [0.72, 0.78, 1.25], 8,
+    );
+  }
+  const thumbSide = side === 'L' ? 1 : -1;
+  sphere(
+    fist, 0.012 * B.bulk * handScale, skin,
+    [thumbSide * 0.044 * B.bulk * handScale, -0.002, 0.025 * handScale],
+    [0.80, 1.10, 1.20], 8,
+  );
   if (isBhanuka) {
-    torus(fist, 0.050 * B.bulk, 0.009, glove, [0, 0.025, 0]);
-    for (let i = 0; i < 4; i++) {
-      sphere(fist, 0.011, skin, [(i - 1.5) * 0.018, -0.018, 0.047], [0.72, 0.72, 1.25], 8);
-    }
-    box(fist, 0.065, 0.018, 0.012, leather, [0, 0.012, 0.052]);
+    torus(fist, 0.050 * B.bulk * handScale, 0.009, glove, [0, 0.025, 0]);
+    box(fist, 0.065 * handScale, 0.018, 0.012, leather, [0, 0.012, 0.052 * handScale]);
+  } else if (isNadeeka) {
+    torus(fist, 0.052 * B.bulk * handScale, 0.006, wrap, [0, 0.018, 0]);
+    torus(fist, 0.050 * B.bulk * handScale, 0.005, wrap, [0, -0.012, 0]);
+    box(fist, 0.052 * handScale, 0.012, 0.010, wrap, [0, 0.005, 0.052 * handScale]);
   }
 }
 
@@ -317,6 +357,11 @@ function addLegDetails(hip, knee, foot, def, side, mats, B, thighR, shinR) {
     box(foot, 0.13, 0.012, 0.025, leather, [0, -0.072, 0.020]);
     box(foot, 0.13, 0.012, 0.025, leather, [0, -0.072, 0.075]);
     box(foot, 0.025, 0.012, 0.12, leather, [0, -0.072, 0.055]);
+    for (let i = 0; i < 5; i++) {
+      sphere(foot, 0.012 - i * 0.0007, mats.skin,
+        [(i - 2) * 0.022, -0.105, 0.145 - Math.abs(i - 2) * 0.004],
+        [1, 0.65, 1.20], 8);
+    }
   } else if (isRef) {
     for (let i = 0; i < 3; i++) {
       box(foot, 0.072, 0.006, 0.009, metal, [0, -0.065 - i * 0.022, 0.108]);
@@ -376,10 +421,16 @@ export function buildHumanoid(def, opts = {}) {
   body.add(hips);
   g.hips = hips;
 
-  const pelvis = addMesh(
-    hips, new THREE.CapsuleGeometry(0.145 * B.hip, 0.08, 6, 14), mats.pants,
-  );
+  const pelvis = lathe(hips, [
+    [0.001, -0.15],
+    [0.090 * B.hip, -0.15],
+    [0.145 * B.hip, -0.10],
+    [0.150 * B.hip, 0.02],
+    [0.130 * B.hip, 0.11],
+    [0.001, 0.14],
+  ], mats.pants, [0, 0, 0], [1, 1, 1], 18);
   pelvis.castShadow = true;
+  parts.pelvisMesh = pelvis;
   addBeltAndPouches(hips, def, mats.leather, mats.metal, mats.pants);
 
   const spine = new THREE.Group();
@@ -395,11 +446,27 @@ export function buildHumanoid(def, opts = {}) {
   const chestR = 0.158 * B.bulk * B.chest;
   const waistR = 0.135 * B.bulk * B.waist;
   const bellyR = 0.150 * B.bulk * B.belly;
-  const chest = addMesh(
-    chestG, new THREE.CapsuleGeometry(chestR, 0.18, 6, 16), mats.top, [0, 0.12, 0],
-  );
+  const chest = lathe(chestG, [
+    [0.001, -0.23],
+    [bellyR * 0.78, -0.23],
+    [bellyR, -0.14],
+    [waistR * 0.96, -0.04],
+    [chestR * 0.92, 0.07],
+    [chestR * 1.04, 0.16],
+    [chestR * 0.82, 0.23],
+    [0.001, 0.25],
+  ], mats.top, [0, 0.12, 0], [1, 1, 1], 20);
   parts.chestMesh = chest;
-  cylinder(spine, waistR, bellyR, 0.22, mats.top, [0, 0.02, 0], 18);
+  parts.torsoMesh = chest;
+  // A separate abdominal profile gives Nadeeka's fuller midsection a soft
+  // transition into the waist instead of a straight cylinder.
+  lathe(spine, [
+    [0.001, -0.11],
+    [bellyR * 0.82, -0.11],
+    [bellyR, -0.02],
+    [waistR * 0.98, 0.10],
+    [0.001, 0.13],
+  ], mats.top, [0, 0.02, 0], [1, 1, 1], 18);
   addOutfitDetails(chestG, spine, def, mats, chestR, waistR, bellyR);
 
   // ---- neck and head
@@ -462,6 +529,11 @@ export function buildHumanoid(def, opts = {}) {
       [shape.x * 1.01, shape.y, shape.z * 1.01],
     );
     beard.renderOrder = 4;
+    // Sideburns connect the beard volume to the hair instead of leaving a
+    // floating dark patch around the chin.
+    for (const s of [-1, 1]) {
+      sphere(headG, 0.017, mats.hair, [s * 0.103, 0.052, 0.025], [0.48, 1.25, 0.55], 8);
+    }
   }
   if (faceDef.mustache) {
     for (const s of [-1, 1]) {
@@ -518,6 +590,7 @@ export function buildHumanoid(def, opts = {}) {
     const fistMat = def.id === 'bhanuka' ? mats.glove : mats.skin;
     const fistMesh = sphere(fist, 0.052 * B.bulk * B.hand, fistMat, [0, 0, 0], [1, 0.90, 1.05], 12);
     fistMesh.castShadow = true;
+    parts['fistMesh' + side] = fistMesh;
     addArmDetails(sh, el, fist, def, side, mats, B);
   }
 

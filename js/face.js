@@ -194,7 +194,13 @@ export function drawFace(ctx, W, H, def, p) {
   switch (mouthType) {
     case 'flat':
       ctx.strokeStyle = '#3a2018'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.stroke();
+      ctx.beginPath();
+      if (def.serious) {
+        ctx.moveTo(-14, 2); ctx.quadraticCurveTo(0, -3, 14, 2);
+      } else {
+        ctx.moveTo(-14, 0); ctx.lineTo(14, 0);
+      }
+      ctx.stroke();
       break;
     case 'open': {
       const g = ctx.createLinearGradient(0, -10, 0, 14);

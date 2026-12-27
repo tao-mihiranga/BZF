@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Input: unifies keyboard + touch (virtual joystick & action buttons).
+// Input: unifies keyboard, pointer and touch (virtual joystick & buttons).
 //   state.move   -1..1  (left/right, character relative)
 //   state.jump   edge-triggered
 //   state.block  held
@@ -11,11 +11,20 @@ const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'jump', KeyW: 'jump',
-  ArrowDown: 'block', KeyS: 'block', Space: 'block',
+  ArrowDown: 'block', KeyS: 'block', KeyI: 'block', Space: 'block',
   KeyJ: 'punch', KeyZ: 'punch',
   KeyK: 'kick', KeyX: 'kick',
   KeyL: 'special', KeyC: 'special',
 };
+
+const EDGE_ACTIONS = new Set(['jump', 'punch', 'kick', 'special']);
+
+function prevent(e) {
+  if (e && e.cancelable !== false && e.preventDefault) e.preventDefault();
+}
+function stop(e) {
+  if (e && e.stopPropagation) e.stopPropagation();
+}
 
 export class Input {
   constructor() {
@@ -26,6 +35,10 @@ export class Input {
     this._held = { block: false };
     this._edge = { jump: false, punch: false, kick: false, special: false };
     this._kbEdge = { jump: false, punch: false, kick: false, special: false };
+    this._buttonPointers = new Map();
+    this._actionButtons = [];
+    this._resetTouch = null;
+    this._joyJumpHeld = false;
   }
 
   attachKeyboard() {
@@ -34,94 +47,233 @@ export class Input {
       if (a) {
         if (this.onAny) this.onAny();
         if (!e.repeat) {
-          if (a === 'jump' || a === 'punch' || a === 'kick' || a === 'special') this._kbEdge[a] = true;
+          if (EDGE_ACTIONS.has(a)) this._kbEdge[a] = true;
           this.keys[a] = true;
         }
-        e.preventDefault();
+        prevent(e);
       }
     });
     window.addEventListener('keyup', (e) => {
       const a = KEYMAP[e.code];
-      if (a) { this.keys[a] = false; e.preventDefault(); }
+      if (a) { this.keys[a] = false; prevent(e); }
     });
-    window.addEventListener('blur', () => { this.keys = {}; this._held.block = false; });
+    window.addEventListener('blur', () => this.reset());
   }
 
-  attachTouch(joyZone, knob, buttons) {
+  attachTouch(joyZone, knob, buttons = [], joystick = null) {
+    if (!joyZone || !knob) return;
     const R = 52;
-    const joyEl = joyZone;
+    const stick = joystick || (typeof document !== 'undefined' && document.getElementById('joystick')) || knob.parentElement;
+    const supportsPointer = typeof window !== 'undefined' && typeof window.PointerEvent === 'function';
+    this._actionButtons = buttons;
 
     const setKnob = (dx, dy) => {
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     };
-
-    const onStart = (e) => {
-      if (this.joy.active) return;
-      const t = e.changedTouches[0];
+    const showStick = (x, y) => {
+      if (!stick) return;
+      stick.style.left = `${x}px`;
+      stick.style.top = `${y}px`;
+      stick.classList.add('on');
+    };
+    const begin = (id, x, y) => {
+      if (this.joy.active) return false;
       this.joy.active = true;
-      this.joy.id = t.identifier;
-      this.joy.ox = t.clientX; this.joy.oy = t.clientY;
+      this.joy.id = id;
+      this.joy.ox = x; this.joy.oy = y;
       this.joy.dx = 0; this.joy.dy = 0;
-      joyEl.style.left = `${t.clientX}px`;
-      joyEl.style.top = `${t.clientY}px`;
-      joyEl.classList.add('on');
+      this._joyJumpHeld = false;
+      showStick(x, y);
       setKnob(0, 0);
       if (this.onAny) this.onAny();
-      e.preventDefault();
+      return true;
     };
-    const onMove = (e) => {
-      if (!this.joy.active) return;
-      for (const t of e.changedTouches) {
-        if (t.identifier !== this.joy.id) continue;
-        let dx = t.clientX - this.joy.ox;
-        let dy = t.clientY - this.joy.oy;
-        const d = Math.hypot(dx, dy);
-        if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-        this.joy.dx = dx; this.joy.dy = dy;
-        setKnob(dx, dy);
-        if (dy < -R * 0.72 && !this._edge.jump) this._edge.jump = true;
-      }
-      e.preventDefault();
+    const move = (id, x, y) => {
+      if (!this.joy.active || id !== this.joy.id) return false;
+      let dx = x - this.joy.ox;
+      let dy = y - this.joy.oy;
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+      this.joy.dx = dx; this.joy.dy = dy;
+      setKnob(dx, dy);
+      // Jump once per upward gesture. Without this latch, holding the stick
+      // up would queue another jump on every animation frame.
+      const up = dy < -R * 0.72;
+      if (up && !this._joyJumpHeld) this._edge.jump = true;
+      this._joyJumpHeld = up;
+      return true;
     };
-    const onEnd = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier !== this.joy.id) continue;
-        this.joy.active = false; this.joy.id = -1;
-        this.joy.dx = 0; this.joy.dy = 0;
-        joyEl.classList.remove('on');
-        setKnob(0, 0);
-      }
-      e.preventDefault();
+    const end = (id) => {
+      if (id !== this.joy.id) return false;
+      this.joy.active = false; this.joy.id = -1;
+      this.joy.dx = 0; this.joy.dy = 0;
+      this._joyJumpHeld = false;
+      if (stick) stick.classList.remove('on');
+      setKnob(0, 0);
+      return true;
+    };
+    this._resetTouch = () => {
+      this.joy.active = false; this.joy.id = -1;
+      this.joy.dx = 0; this.joy.dy = 0;
+      this._joyJumpHeld = false;
+      if (stick) stick.classList.remove('on');
+      setKnob(0, 0);
     };
 
-    joyEl.addEventListener('touchstart', onStart, { passive: false });
-    window.addEventListener('touchmove', onMove, { passive: false });
-    window.addEventListener('touchend', onEnd, { passive: false });
-    window.addEventListener('touchcancel', onEnd, { passive: false });
+    if (supportsPointer) {
+      joyZone.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const started = begin(e.pointerId, e.clientX, e.clientY);
+        if (started && joyZone.setPointerCapture) {
+          try { joyZone.setPointerCapture(e.pointerId); } catch { /* optional in test DOMs */ }
+        }
+        // The whole joystick zone is a game surface, not a scroll area.
+        prevent(e); stop(e);
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (move(e.pointerId, e.clientX, e.clientY)) prevent(e);
+      }, { passive: false });
+      const endPointer = (e) => {
+        if (end(e.pointerId)) { prevent(e); stop(e); }
+      };
+      window.addEventListener('pointerup', endPointer);
+      window.addEventListener('pointercancel', endPointer);
+    } else {
+      // Touch Events fallback for older mobile browsers and test harnesses.
+      joyZone.addEventListener('touchstart', (e) => {
+        const t = e.changedTouches && e.changedTouches[0];
+        if (!t) return;
+        begin(t.identifier, t.clientX, t.clientY);
+        prevent(e); stop(e);
+      }, { passive: false });
+      window.addEventListener('touchmove', (e) => {
+        let moved = false;
+        for (const t of e.changedTouches || []) {
+          if (move(t.identifier, t.clientX, t.clientY)) moved = true;
+        }
+        if (moved) prevent(e);
+      }, { passive: false });
+      const endTouch = (e) => {
+        let ended = false;
+        for (const t of e.changedTouches || []) {
+          if (end(t.identifier)) ended = true;
+        }
+        if (ended) { prevent(e); stop(e); }
+      };
+      window.addEventListener('touchend', endTouch, { passive: false });
+      window.addEventListener('touchcancel', endTouch, { passive: false });
+    }
 
-    // buttons
+    // Keep a set of pointer IDs per button. This makes simultaneous punches,
+    // kicks and blocks independent, and prevents one finger releasing another.
+    const lastButtonInput = new Map();
+    const syncBlock = () => {
+      let held = false;
+      for (const [btn, ids] of this._buttonPointers) {
+        if (btn.dataset.act === 'block' && ids.size) held = true;
+      }
+      this._held.block = held;
+    };
+    const startButton = (btn, id, e) => {
+      if (e && e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return false;
+      let ids = this._buttonPointers.get(btn);
+      if (!ids) { ids = new Set(); this._buttonPointers.set(btn, ids); }
+      if (ids.has(id)) return false;
+      ids.add(id);
+      lastButtonInput.set(btn, Date.now());
+      btn.classList.add('pressed');
+      if (this.onAny) this.onAny();
+      const act = btn.dataset.act;
+      if (act === 'block') syncBlock();
+      else if (EDGE_ACTIONS.has(act)) this._edge[act] = true;
+      prevent(e); stop(e);
+      return true;
+    };
+    const finishButton = (btn, id, e) => {
+      const ids = this._buttonPointers.get(btn);
+      if (!ids || !ids.has(id)) return false;
+      ids.delete(id);
+      lastButtonInput.set(btn, Date.now());
+      if (!ids.size) {
+        this._buttonPointers.delete(btn);
+        btn.classList.remove('pressed');
+      }
+      if (btn.dataset.act === 'block') syncBlock();
+      if (e) { prevent(e); stop(e); }
+      return true;
+    };
+
+    let lastTouchAt = -Infinity;
     for (const btn of buttons) {
       const act = btn.dataset.act;
-      const start = (e) => {
+      if (supportsPointer) {
+        const idFor = (e) => `pointer:${e.pointerId}`;
+        btn.addEventListener('pointerdown', (e) => startButton(btn, idFor(e), e));
+        btn.addEventListener('pointerup', (e) => finishButton(btn, idFor(e), e));
+        btn.addEventListener('pointercancel', (e) => finishButton(btn, idFor(e), e));
+        btn.addEventListener('pointerleave', (e) => {
+          // A pressed circular button shrinks slightly; do not let that visual
+          // change release a touch hold under the user's finger.
+          if (e.pointerType === 'mouse') finishButton(btn, idFor(e), e);
+        });
+      } else {
+        btn.addEventListener('touchstart', (e) => {
+          lastTouchAt = Date.now();
+          for (const t of e.changedTouches || []) startButton(btn, `touch:${t.identifier}`, e);
+        }, { passive: false });
+        btn.addEventListener('touchend', (e) => {
+          for (const t of e.changedTouches || []) finishButton(btn, `touch:${t.identifier}`, e);
+        }, { passive: false });
+        btn.addEventListener('touchcancel', (e) => {
+          for (const t of e.changedTouches || []) finishButton(btn, `touch:${t.identifier}`, e);
+        }, { passive: false });
+        btn.addEventListener('mousedown', (e) => {
+          // Some older phones emit compatibility mouse events after touchstart.
+          if (Date.now() - lastTouchAt < 500) return;
+          startButton(btn, 'mouse', e);
+        });
+        btn.addEventListener('mouseup', (e) => finishButton(btn, 'mouse', e));
+        btn.addEventListener('mouseleave', (e) => finishButton(btn, 'mouse', e));
+      }
+
+      // Assistive technology, keyboard activation, and older browsers can
+      // produce a click without a pointer/touch sequence. Suppress only the
+      // compatibility click belonging to an input sequence we already handled.
+      btn.addEventListener('click', (e) => {
+        const recent = Date.now() - (lastButtonInput.get(btn) ?? -Infinity) < 500;
+        if (recent) { prevent(e); stop(e); return; }
+        lastButtonInput.set(btn, Date.now());
+        if (act === 'block') {
+          this._held.block = !this._held.block;
+          btn.classList.toggle('pressed', this._held.block);
+        } else if (EDGE_ACTIONS.has(act)) {
+          this._edge[act] = true;
+        }
         if (this.onAny) this.onAny();
-        btn.classList.add('pressed');
-        if (act === 'block') this._held.block = true;
-        else if (this._edge[act] !== undefined) this._edge[act] = true;
-        e.preventDefault();
-        e.stopPropagation();
+        prevent(e); stop(e);
+      });
+    }
+
+    // A release outside a button still has to end its hold. These window
+    // listeners are idempotent because the button listener runs first.
+    if (supportsPointer) {
+      const finishOutside = (e) => {
+        const id = `pointer:${e.pointerId}`;
+        for (const btn of buttons) finishButton(btn, id, e);
       };
-      const end = (e) => {
-        btn.classList.remove('pressed');
-        if (act === 'block') this._held.block = false;
-        e.preventDefault();
+      window.addEventListener('pointerup', finishOutside);
+      window.addEventListener('pointercancel', finishOutside);
+    } else {
+      const finishOutsideTouch = (e) => {
+        for (const btn of buttons) {
+          for (const t of e.changedTouches || []) finishButton(btn, `touch:${t.identifier}`, e);
+        }
       };
-      btn.addEventListener('touchstart', start, { passive: false });
-      btn.addEventListener('touchend', end, { passive: false });
-      btn.addEventListener('touchcancel', end, { passive: false });
-      // mouse fallback (desktop)
-      btn.addEventListener('mousedown', start);
-      btn.addEventListener('mouseup', end);
-      btn.addEventListener('mouseleave', end);
+      window.addEventListener('touchend', finishOutsideTouch, { passive: false });
+      window.addEventListener('touchcancel', finishOutsideTouch, { passive: false });
+      window.addEventListener('mouseup', (e) => {
+        for (const btn of buttons) finishButton(btn, 'mouse', e);
+      });
     }
   }
 
@@ -133,10 +285,10 @@ export class Input {
     if (this.joy.active) move = clamp(this.joy.dx / 52, -1, 1);
     this.state.move = move;
     this.state.jump = this._kbEdge.jump || this._edge.jump;
-    this.state.punch = this._kbEdge.punch;
-    this.state.kick = this._kbEdge.kick;
-    this.state.special = this._kbEdge.special;
-    this.state.block = !!(this.keys.block || this._held.block || this.joy.dy > 52 * 0.8);
+    this.state.punch = this._kbEdge.punch || this._edge.punch;
+    this.state.kick = this._kbEdge.kick || this._edge.kick;
+    this.state.special = this._kbEdge.special || this._edge.special;
+    this.state.block = !!(this.keys.block || this._held.block || (this.joy.active && this.joy.dy > 52 * 0.8));
     return this.state;
   }
 
@@ -144,5 +296,17 @@ export class Input {
   lateClear() {
     this._edge.jump = this._edge.punch = this._edge.kick = this._edge.special = false;
     this._kbEdge.jump = this._kbEdge.punch = this._kbEdge.kick = this._kbEdge.special = false;
+  }
+
+  reset() {
+    this.keys = {};
+    this._held.block = false;
+    this.lateClear();
+    this._buttonPointers.clear();
+    for (const btn of this._actionButtons) btn.classList.remove('pressed');
+    if (this._resetTouch) this._resetTouch();
+    this.state.move = 0;
+    this.state.jump = this.state.punch = this.state.kick = this.state.special = false;
+    this.state.block = false;
   }
 }

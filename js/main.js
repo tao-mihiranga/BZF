@@ -40,6 +40,7 @@ class Game {
     this.camPos = new THREE.Vector3(6, 2.4, 6);
     this.camLook = new THREE.Vector3(0, 1.2, 0);
     this.orbitT = rand(0, 100);
+    this._cameraSnap = true;
     this.fightActive = false;
     this._emaDt = 1 / 60;
     this._fpsT = 0;
@@ -77,6 +78,7 @@ class Game {
 
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 220);
     this.camera.position.copy(this.camPos);
+    this._configureCamera();
 
     // lights
     const hemi = new THREE.HemisphereLight(0x9a7bd0, 0x3a2418, 0.55);
@@ -142,9 +144,23 @@ class Game {
   _initUI() {
     this.ui = new UI();
     this.ui.init({
-      onStart: () => { AUDIO.resume(); AUDIO.uiTap(); this.toSelect(); },
-      onSelect: () => { AUDIO.select(); },
-      onFight: (id) => { AUDIO.select(); this.toVS(id); },
+      onStart: () => {
+        AUDIO.resume();
+        if (this.state !== 'title') return;
+        AUDIO.uiTap();
+        this.toSelect();
+      },
+      onSelect: (id) => {
+        AUDIO.select();
+        this.ui.selected = id;
+        this._ensureShowcase();
+        this._showcase();
+      },
+      onFight: (id) => {
+        if (this.state !== 'select') return;
+        AUDIO.select();
+        this.toVS(id);
+      },
       onSkipVS: () => { if (this.state === 'vs') this.startMatch(); },
       onRematch: () => { AUDIO.uiTap(); this.startMatch(); },
       onSelectScreen: () => { AUDIO.uiTap(); this.toSelect(); },
@@ -165,6 +181,7 @@ class Game {
       document.getElementById('joy-zone'),
       document.getElementById('joy-knob'),
       [...document.querySelectorAll('.ctl-btn')],
+      document.getElementById('joystick'),
     );
     this.input.onAny = () => {
       AUDIO.resume();
@@ -177,12 +194,28 @@ class Game {
     });
   }
 
+  _configureCamera() {
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    this.camera.aspect = w / h;
+    // A slightly wider vertical field of view preserves usable horizontal
+    // framing on tall phones without distorting the models.
+    this.camera.fov = this.camera.aspect < 0.85 ? 58 : 45;
+    this.camera.updateProjectionMatrix();
+  }
+
+  _framingDistance(halfWidth, minDistance) {
+    const aspect = Math.max(0.2, this.camera.aspect || 1);
+    const horizontalTan = Math.tan((this.camera.fov || 45) * Math.PI / 360) * aspect;
+    return Math.max(minDistance, halfWidth / Math.max(0.08, horizontalTan));
+  }
+
   _resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this._configureCamera();
+    this._cameraSnap = true;
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    if ((this.state === 'select' || this.state === 'vs') && this.p1 && this.p2) this._showcase();
     if (this.ui._checkOrientation) this.ui._checkOrientation();
   }
 
@@ -223,14 +256,18 @@ class Game {
     // fighters on pedestals facing the camera
     this.p1.group.visible = true;
     this.p2.group.visible = true;
-    this.p1.pos.set(-1.35, 0, 0);
-    this.p2.pos.set(1.35, 0, 0);
-    this.p1.yaw = 0.12; this.p2.yaw = -0.12;
+    const spread = this.camera.aspect < 0.85 ? 0.88 : 1.35;
+    this.p1.resetForRound(-spread, 0.12);
+    this.p2.resetForRound(spread, -0.12);
+    this.p1.showcase = true; this.p2.showcase = true;
     this.p1.faceDir = 1; this.p2.faceDir = -1;
-    this.p1.state = 'idle'; this.p2.state = 'idle';
-    this.p1.play('idle', 0.2); this.p2.play('idle', 0.2);
-    this.p1.setFace('focus'); this.p2.setFace('focus');
-    for (const sp of this.spots) sp.intensity = 55;
+    this.p1.group.rotation.y = this.p1.yaw;
+    this.p2.group.rotation.y = this.p2.yaw;
+    this.spots.forEach((sp, i) => {
+      sp.intensity = 55;
+      sp.position.x = i === 0 ? -spread : spread;
+      sp.target.position.x = i === 0 ? -spread : spread;
+    });
     this._pedestals(true);
     this.ui.hideMarkers();
   }
@@ -244,13 +281,19 @@ class Game {
       this._ped[1].position.set(1.35, 0.07, 0);
       this._ped.forEach((p) => { p.receiveShadow = true; p.castShadow = true; this.scene.add(p); });
     }
-    this._ped.forEach((p) => { p.visible = on; });
+    const spread = this.camera.aspect < 0.85 ? 0.88 : 1.35;
+    this._ped.forEach((p, i) => {
+      p.visible = on;
+      p.position.x = i === 0 ? -spread : spread;
+      p.scale.setScalar(this.camera.aspect < 0.85 ? 0.72 : 1);
+    });
     if (!on) for (const sp of this.spots) sp.intensity = 0;
   }
 
   // ------------------------------------------------------------ state flow
   toTitle() {
     this.state = 'title';
+    this._cameraSnap = true;
     this.camMode = 'orbit';
     this.fightActive = false;
     this.ui.show('title');
@@ -265,6 +308,7 @@ class Game {
 
   toSelect() {
     this.state = 'select';
+    this._cameraSnap = true;
     this.camMode = 'select';
     this.fightActive = false;
     this._ensureShowcase();
@@ -289,11 +333,15 @@ class Game {
     this._buildFighters(p1Id, p2Id);
     this.p1.group.visible = true;
     this.p2.group.visible = true;
+    // Keep the versus shot on the same face-on showcase rig as select.
+    this._showcase();
     this._pedestals(false);
+    for (const sp of this.spots) sp.intensity = 35;
     this.referee.group.visible = true;
     this.referee.reset();
     this.state = 'vs';
-    this.camMode = 'fight';
+    this._cameraSnap = true;
+    this.camMode = 'versus';
     this.ui.showVS(p1Id, p2Id);
     this.ui.clearAnnounce();
     this._vsT = 2.3;
@@ -312,8 +360,9 @@ class Game {
   startRound() {
     const f1 = this.p1, f2 = this.p2;
     f1.group.visible = true; f2.group.visible = true;
-    f1.resetForRound(-2.3, Math.PI / 2);
-    f2.resetForRound(2.3, -Math.PI / 2);
+    const spread = this.camera.aspect < 0.85 ? 1.35 : 2.3;
+    f1.resetForRound(-spread, Math.PI / 2);
+    f2.resetForRound(spread, -Math.PI / 2);
     f1.playIntro(); f2.playIntro();
     this.ui.setNames(f1.def.name, f2.def.name);
     this.ui.setPips(this.wins[0], this.wins[1]);
@@ -326,6 +375,7 @@ class Game {
     this.fightT = ROUND_TIME;
     this.fightActive = false;
     this.state = 'intro';
+    this._cameraSnap = true;
     this.camMode = 'fight';
     this.referee.reset();
     this.referee.group.visible = true;
@@ -418,6 +468,7 @@ class Game {
   pause() {
     if (this.state !== 'fight' && this.state !== 'intro' && this.state !== 'roundEnd' && this.state !== 'vs') return;
     this.paused = true;
+    this.input.reset();
     this.ui.show('pause');
   }
 
@@ -601,7 +652,6 @@ class Game {
 
       this._drainEvents(this.p1);
       this._drainEvents(this.p2);
-      this.input.lateClear();
 
       // referee
       this.referee.update(dt, { midX: (this.p1.pos.x + this.p2.pos.x) / 2 });
@@ -612,9 +662,6 @@ class Game {
         this.fightT -= dt;
         if (this.fightT <= 0) this.onTimeUp();
         this.ui.updateHUD(this.p1, this.p2, this.fightT);
-        // markers
-        this.ui.updateMarker(this.ui.els.markerL, this.p1.pos, 'P1', this.camera);
-        this.ui.updateMarker(this.ui.els.markerR, this.p2.pos, 'CPU', this.camera);
       }
     } else if (this.p1 && this.p2 && this.state === 'select') {
       // showcase idle animation
@@ -627,6 +674,11 @@ class Game {
 
     // camera
     this._updateCamera(dt);
+    if (fighting && this.p1 && this.p2) {
+      // Project markers after the camera has settled for this frame.
+      this.ui.updateMarker(this.ui.els.markerL, this.p1.pos, 'P1', this.camera);
+      this.ui.updateMarker(this.ui.els.markerR, this.p2.pos, 'CPU', this.camera);
+    }
 
     // world life
     this.arena.update(dt);
@@ -635,53 +687,79 @@ class Game {
     this.effects.shake.update(realDt);
     this.effects.flash.update(realDt);
     AUDIO.update(realDt);
+    // Consume one-frame actions even on menu/select frames so they cannot
+    // leak into the next round or produce a delayed attack.
+    this.input.lateClear();
   }
 
   _updateCamera(dt) {
-    const t = performance.now() * 0.001;
-    let targetPos = TMP.a, targetLook = TMP.b;
+    const targetPos = TMP.a, targetLook = TMP.b;
     const shake = this.effects.shake;
+    const portrait = this.camera.aspect < 0.85;
+    const showcase = this.camMode === 'select' || this.camMode === 'versus';
 
     if (this.camMode === 'orbit') {
       this.orbitT += dt * 0.12;
       const r = 6.6;
       targetPos.set(Math.cos(this.orbitT) * r, 2.3 + Math.sin(this.orbitT * 0.7) * 0.3, Math.sin(this.orbitT) * r);
       targetLook.set(0, 1.15, 0);
-    } else if (this.camMode === 'select') {
-      this.orbitT += dt * 0.2;
-      targetPos.set(Math.sin(this.orbitT) * 0.4, 1.6, 4.7);
-      targetLook.set(0, 1.3, 0);
-    } else {
-      // fight camera
+    } else if (showcase) {
+      // Leave the lower part of a phone screen for the select/VS controls.
+      // The lower look target lifts both full-body models into the clear area.
+      this.orbitT += dt * (this.camMode === 'select' ? 0.2 : 0.05);
+      const spread = portrait ? 0.88 : 1.35;
+      const dist = this._framingDistance(spread + 0.70, portrait ? 5.2 : 4.7);
+      const sway = this.camMode === 'select' ? Math.sin(this.orbitT) * (portrait ? 0.18 : 0.4) : 0;
+      targetPos.set(sway, portrait ? 1.35 : 1.45, dist);
+      targetLook.set(0, portrait ? 0.65 : 0.50, 0);
+    } else if (this.p1 && this.p2) {
+      // Frame both fighters using the actual horizontal FOV. Combat cameras
+      // are updated every frame (rather than lagging behind a dash), so a fast
+      // separation can never leave a fighter temporarily offscreen.
       const f1 = this.p1, f2 = this.p2;
-      const midX = (f1.pos.x + f2.pos.x) / 2;
+      const rawMid = (f1.pos.x + f2.pos.x) / 2;
       const sep = Math.abs(f1.pos.x - f2.pos.x);
-      let dist = clamp(3.1 + sep * 0.62, 3.5, 7.4);
-      let lookY = 1.12;
-      let px = clamp(midX, -2.4, 2.4);
-      if (this.state === 'roundEnd' && this.roundWinner) {
-        // dolly toward the fallen fighter
-        const victim = this.roundWinner === f1 ? f2 : f1;
-        px = clamp(victim.pos.x + (victim.pos.x - this.roundWinner.pos.x) * 0.3, -3, 3);
-        dist *= 0.82;
-        lookY = 0.8;
-      } else if (this.state === 'matchEnd' && this.roundWinner) {
-        px = clamp(this.roundWinner.pos.x, -2.6, 2.6);
-        dist = 3.4;
-        lookY = 1.1;
-      }
-      const py = 1.5 + sep * 0.06 + (this.state === 'intro' ? 0.25 : 0);
+      const px = clamp(rawMid, -3.2, 3.2);
+      const margin = portrait ? 0.62 : 0.72;
+      const halfWidth = Math.abs(rawMid - px) + sep * 0.5 + margin;
+      let dist = this._framingDistance(halfWidth, portrait ? 5.0 : 4.6);
+
+      // Include jumps and knockdowns in the vertical fit as well as the
+      // horizontal fit. The approximate model height includes head/hair.
+      const h1 = 1.95 * (f1.def.body?.height || 1);
+      const h2 = 1.95 * (f2.def.body?.height || 1);
+      const top = Math.max(f1.pos.y + h1, f2.pos.y + h2);
+      const bottom = Math.min(f1.pos.y, f2.pos.y);
+      const centerY = (top + bottom) * 0.5;
+      const verticalHalf = (top - bottom) * 0.5;
+      const verticalTan = Math.tan((this.camera.fov || 45) * Math.PI / 360);
+      dist = Math.max(dist, (verticalHalf + 0.35) / Math.max(0.2, verticalTan) + 0.6);
+      dist = Math.max(3.5, dist);
+
+      // A slightly lower look target keeps feet above the touch controls in
+      // landscape while retaining headroom for jumping fighters.
+      const lookY = clamp(centerY - (portrait ? 0.10 : 0.25), 0.55, 1.45);
+      const py = lookY + (portrait ? 0.55 : 0.65) + sep * 0.025 + (this.state === 'intro' ? 0.15 : 0);
       targetPos.set(px, py, dist);
-      targetLook.set(px * 0.92, lookY, 0);
+      targetLook.set(px, lookY, 0);
+    } else {
+      targetPos.set(0, 1.6, 5);
+      targetLook.set(0, 1.1, 0);
     }
 
-    const k = this.camMode === 'fight' ? 5.5 : 2.5;
-    this.camPos.x = damp(this.camPos.x, targetPos.x, k, dt);
-    this.camPos.y = damp(this.camPos.y, targetPos.y, k, dt);
-    this.camPos.z = damp(this.camPos.z, targetPos.z, k, dt);
-    this.camLook.x = damp(this.camLook.x, targetLook.x, k, dt);
-    this.camLook.y = damp(this.camLook.y, targetLook.y, k, dt);
-    this.camLook.z = damp(this.camLook.z, targetLook.z, k, dt);
+    if (this._cameraSnap || showcase || this.camMode === 'fight') {
+      this.camPos.copy(targetPos);
+      this.camLook.copy(targetLook);
+      this._cameraSnap = false;
+    } else {
+      const k = 2.5;
+      this.camPos.x = damp(this.camPos.x, targetPos.x, k, dt);
+      this.camPos.y = damp(this.camPos.y, targetPos.y, k, dt);
+      this.camPos.z = damp(this.camPos.z, targetPos.z, k, dt);
+      this.camLook.x = damp(this.camLook.x, targetLook.x, k, dt);
+      this.camLook.y = damp(this.camLook.y, targetLook.y, k, dt);
+      this.camLook.z = damp(this.camLook.z, targetLook.z, k, dt);
+    }
 
     this.camera.position.set(
       this.camPos.x + shake.x,
@@ -689,6 +767,7 @@ class Game {
       this.camPos.z,
     );
     this.camera.lookAt(this.camLook);
+    this.camera.updateMatrixWorld();
   }
 }
 

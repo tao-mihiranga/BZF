@@ -77,7 +77,7 @@
       <div id="joy-zone"></div>
       <div id="joystick"><div id="joy-knob"></div></div>
       <div id="btn-cluster">
-        <button class="ctl-btn special" id="btn-special" data-act="special">★</button>
+        <button class="ctl-btn special" id="btn-special" data-act="special" aria-label="Special">★</button>
         <button class="ctl-btn block" id="btn-block" data-act="block">BLOCK</button>
         <button class="ctl-btn punch" id="btn-punch" data-act="punch">PUNCH</button>
         <button class="ctl-btn kick" id="btn-kick" data-act="kick">KICK</button>
@@ -95,7 +95,7 @@
         <div class="logo-sup">LANKA WARRIORS PRESENT</div>
         <h1 class="logo">MORTAL<br /><span>COMBAT</span></h1>
         <div class="subtitle">— LANKA WARRIORS —</div>
-        <div class="tap-start blink">TAP TO START</div>
+        <button type="button" id="btn-start" class="tap-start blink">TAP TO START</button>
         <div class="hint">
           <span>🕹 / ◀ ▶ move · ▲ jump · <b>S</b> block</span>
           <span><b>J</b> punch · <b>K</b> kick · <b>L</b> special · <b>P</b> pause</span>
@@ -124,7 +124,7 @@
         <div class="vs-x">VS</div>
         <div class="vs-card right" id="vs-r"></div>
       </div>
-      <div class="tap-continue blink">TAP TO CONTINUE</div>
+      <button type="button" id="btn-continue" class="tap-continue blink">TAP TO CONTINUE</button>
     </div>
 
     <div id="screen-end" class="screen">
@@ -146,7 +146,7 @@
         <button id="btn-resume">RESUME</button>
         <button id="btn-restart" class="ghost-btn">RESTART MATCH</button>
         <button id="btn-quit" class="ghost-btn">QUIT TO MENU</button>
-        <button id="btn-mute-pause" class="mute-btn">🔊</button>
+        <button id="btn-mute-pause" class="mute-btn" aria-label="Mute">🔊</button>
       </div>
     </div>
 
