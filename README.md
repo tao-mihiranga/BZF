@@ -39,7 +39,9 @@ Specials cost 50 meter; meter builds as you land and take hits.
 - `index.html` — DOM, HUD, screens, touch controls, import map
 - `css/style.css` — mobile-first styling
 - `js/main.js` — game orchestrator: renderer, camera, match flow
-- `js/fighter.js` — rig, pose animation, combat state machine
+- `js/fighter.js` — combat state machine and fighter animation
+- `js/humanoid.js` — detailed procedural character models, outfits, hair, and gear
+- `js/pose.js` — shared pose interpolation and clip sampling
 - `js/config.js` — characters, moves, clips, tuning constants
 - `js/arena.js` — dusk temple stage, crowd, torches, banners
 - `js/referee.js` — Ashan: intro, KO count, winner ceremony
@@ -55,6 +57,6 @@ package, then run the full suite:
 
 ```bash
 npm install
-npm test             # combat, arena/effects, and full game-flow tests
+npm test             # characters, combat, arena/effects, and full game-flow tests
 npm run test:range   # move range tuning probe
 ```

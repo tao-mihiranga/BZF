@@ -7,19 +7,30 @@ import { buildHumanoid, lerpPoseInto, copyPose, sampleClip } from './fighter.js'
 import { RESOLVED_CLIPS } from './config.js';
 import { clamp, damp, dampAngle, smooth } from './utils.js';
 
+const _refFootL = new THREE.Vector3();
+const _refFootR = new THREE.Vector3();
+
 const REF_DEF = {
   id: 'ashan',
   name: 'ASHAN',
   colors: {
     skin: 0xc98a5e, skinDark: 0xa86b42, hair: 0x2a2018,
-    top: 0xf2f0e8, pants: 0x1c1e26, accent: 0xb02030,
-    gloves: 0xc98a5e, metal: 0xc8c8d0, eye: 0x241812, feature: 0x6e3524,
+    top: 0xf2f0e8, topDark: 0xd8d8d0, pants: 0x292b31, pantsDark: 0x202228,
+    accent: 0x17243c, navy: 0x17243c, leather: 0x17171b,
+    gloves: 0xc98a5e, metal: 0xc8c8d0, shoes: 0x3f444b, sole: 0x9a9da3,
+    eye: 0x241812, feature: 0x6e3524,
   },
   faceDef: {
-    colors: { skinDark: 0xa86b42, eye: 0x241812, feature: 0x6e3524 },
-    mustache: true, browWidth: 5.5, browColor: '#2a1e14',
+    glasses: true, beard: true, mustache: true, friendly: true,
+    openSmile: true, trimmedBeard: true,
+    browWidth: 5.5, browColor: '#2a1e14', facialHairColor: '#2a2018',
   },
-  body: { shoulder: 1.06, bulk: 1.02, hip: 1.0, height: 1.06 },
+  headShape: { x: 0.98, y: 1.04, z: 0.98 },
+  body: {
+    shoulder: 1.08, bulk: 1.02, hip: 1.0, height: 1.03,
+    chest: 1.0, waist: 1.02, belly: 1.05,
+    arm: 1.0, forearm: 1.0, leg: 1.0, hand: 1.0,
+  },
   hair: 'short',
 };
 
@@ -41,6 +52,7 @@ export class Referee {
     this.targetZ = -2.4;
     this.faceTarget = null; // {x,z} or 'camera'
     this.counts = 0;
+    this._pinY = 0;
 
     this.clipName = 'refIdle';
     this.clipT = 0;
@@ -65,6 +77,7 @@ export class Referee {
     this.mode = 'idle';
     this.targetX = 0; this.targetZ = -3.4;
     this.faceTarget = 'camera';
+    this._pinY = 0;
     this.play('refIdle');
     this.setFace('stern');
   }
@@ -262,6 +275,18 @@ export class Referee {
     this.body.rotation.x = p.bp;
     this.body.position.y = p.by;
     this.body.position.z = p.bz;
+
+    // Keep Ashan's shoes planted while he walks, counts and raises a hand.
+    if (Math.abs(p.bp) < 0.05) {
+      this.group.updateWorldMatrix(true, true);
+      const fl = this.parts.footMeshL.getWorldPosition(_refFootL);
+      const fr = this.parts.footMeshR.getWorldPosition(_refFootR);
+      const minY = Math.min(fl.y, fr.y) - 0.044;
+      const scaleY = Math.abs(this.group.scale.y) || 1;
+      const target = clamp(-minY / scaleY, -0.12, 0.12);
+      this._pinY = damp(this._pinY, target, 10, dt);
+      this.body.position.y += this._pinY;
+    }
 
     this.parts.face.update(dt);
   }
