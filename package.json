@@ -1,0 +1,14 @@
+{
+  "name": "bzf-lanka-warriors",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first Three.js fighting game with Nadeeka, Bhanuka, and referee Ashan.",
+  "scripts": {
+    "test": "node test/sim.mjs && node test/characters.mjs && node test/arena.mjs && node test/boot.mjs",
+    "test:range": "node test/range.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  }
+}

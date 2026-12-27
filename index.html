@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#18102a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>MORTAL COMBAT — Lanka Warriors</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥋</text></svg>" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+    <div id="dmg-layer"></div>
+    <div id="vignette"></div>
+    <div id="flash"></div>
+
+    <!-- ======================= HUD ======================= -->
+    <div id="hud">
+      <div id="hud-top">
+        <div class="hp-side left">
+          <div class="name-row">
+            <span class="name-tag" id="name-l">NADEEKA</span>
+            <span class="pips" id="pips-l"><i></i><i></i></span>
+          </div>
+          <div class="hp-bar">
+            <div class="hp-ghost" id="ghost-l"></div>
+            <div class="hp-fill" id="hp-l"></div>
+          </div>
+          <div class="meter-bar">
+            <div class="meter-fill" id="meter-l"></div>
+            <span class="meter-label" id="meter-label-l">SPECIAL</span>
+          </div>
+        </div>
+        <div id="timer">60</div>
+        <div class="hp-side right">
+          <div class="name-row">
+            <span class="pips" id="pips-r"><i></i><i></i></span>
+            <span class="name-tag" id="name-r">BHANUKA</span>
+          </div>
+          <div class="hp-bar">
+            <div class="hp-ghost" id="ghost-r"></div>
+            <div class="hp-fill" id="hp-r"></div>
+          </div>
+          <div class="meter-bar">
+            <div class="meter-fill" id="meter-r"></div>
+            <span class="meter-label" id="meter-label-r">SPECIAL</span>
+          </div>
+        </div>
+      </div>
+      <div class="combo" id="combo-l"></div>
+      <div class="combo right" id="combo-r"></div>
+      <button id="btn-pause" aria-label="Pause">❚❚</button>
+    </div>
+
+    <div id="marker-l" class="marker">▼ P1</div>
+    <div id="marker-r" class="marker">▼ CPU</div>
+
+    <!-- ======================= ANNOUNCE ======================= -->
+    <div id="announce">
+      <div id="announce-main"></div>
+      <div id="announce-sub"></div>
+    </div>
+
+    <!-- ======================= TOUCH CONTROLS ======================= -->
+    <div id="controls">
+      <div id="joy-zone"></div>
+      <div id="joystick"><div id="joy-knob"></div></div>
+      <div id="btn-cluster">
+        <button class="ctl-btn special" id="btn-special" data-act="special">★</button>
+        <button class="ctl-btn block" id="btn-block" data-act="block">BLOCK</button>
+        <button class="ctl-btn punch" id="btn-punch" data-act="punch">PUNCH</button>
+        <button class="ctl-btn kick" id="btn-kick" data-act="kick">KICK</button>
+      </div>
+    </div>
+
+    <!-- ======================= SCREENS ======================= -->
+    <div id="screen-loading" class="screen visible">
+      <div class="load-title">MORTAL COMBAT</div>
+      <div class="load-sub">entering the arena…</div>
+    </div>
+
+    <div id="screen-title" class="screen">
+      <div class="title-wrap">
+        <div class="logo-sup">LANKA WARRIORS PRESENT</div>
+        <h1 class="logo">MORTAL<br /><span>COMBAT</span></h1>
+        <div class="subtitle">— LANKA WARRIORS —</div>
+        <div class="tap-start blink">TAP TO START</div>
+        <div class="hint">
+          <span>🕹 / ◀ ▶ move · ▲ jump · <b>S</b> block</span>
+          <span><b>J</b> punch · <b>K</b> kick · <b>L</b> special · <b>P</b> pause</span>
+          <span class="touch-hint">TOUCH: left stick to move · right buttons to fight</span>
+        </div>
+      </div>
+      <button id="btn-mute-title" class="mute-btn" aria-label="Mute">🔊</button>
+    </div>
+
+    <div id="screen-select" class="screen">
+      <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
+      <div id="select-cards">
+        <button class="char-card" id="card-nadeeka"></button>
+        <button class="char-card" id="card-bhanuka"></button>
+      </div>
+      <div class="select-actions">
+        <button id="btn-fight">ENTER THE ARENA</button>
+        <button id="btn-back-title" class="ghost-btn">BACK</button>
+      </div>
+    </div>
+
+    <div id="screen-vs" class="screen">
+      <div class="vs-ref-top">REFEREE · ASHAN</div>
+      <div class="vs-row">
+        <div class="vs-card left" id="vs-l"></div>
+        <div class="vs-x">VS</div>
+        <div class="vs-card right" id="vs-r"></div>
+      </div>
+      <div class="tap-continue blink">TAP TO CONTINUE</div>
+    </div>
+
+    <div id="screen-end" class="screen">
+      <div class="end-wrap">
+        <div class="end-label">WINNER</div>
+        <div id="end-title">NADEEKA WINS</div>
+        <div id="end-sub"></div>
+        <div class="end-actions">
+          <button id="btn-rematch">REMATCH</button>
+          <button id="btn-change" class="ghost-btn">CHANGE FIGHTER</button>
+          <button id="btn-menu" class="ghost-btn">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-pause" class="screen">
+      <div class="pause-wrap">
+        <h2>PAUSED</h2>
+        <button id="btn-resume">RESUME</button>
+        <button id="btn-restart" class="ghost-btn">RESTART MATCH</button>
+        <button id="btn-quit" class="ghost-btn">QUIT TO MENU</button>
+        <button id="btn-mute-pause" class="mute-btn">🔊</button>
+      </div>
+    </div>
+
+    <div id="rotate-hint">🔄 Rotate your device for the full experience</div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
