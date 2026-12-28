@@ -198,17 +198,19 @@ function addBeltAndPouches(hips, def, leather, metal, pants) {
   const isRef = def.id === 'ashan';
   const hip = def.body?.hip || 1;
   const beltMat = isRef ? pants : leather;
-  torus(hips, 0.152 * hip, isRef ? 0.014 : 0.019, beltMat, [0, 0.055, 0]);
+  // Match the elliptical pelvis cross-section (1.08 x 0.84) so the belt hugs the waist flush.
+  const belt = torus(hips, 0.150 * hip, isRef ? 0.014 : 0.019, beltMat, [0, 0.055, 0]);
+  belt.scale.set(1.08, 0.84, 1);
   if (isRef) return;
 
-  box(hips, 0.045, 0.035, 0.018, metal, [0, 0.055, 0.153 * hip]);
+  box(hips, 0.045, 0.035, 0.018, metal, [0, 0.055, 0.128 * hip]);
   const pouchPositions = [
-    [-0.105, -0.005, 0.135], [0.105, -0.005, 0.135], [0.155, 0.015, 0.015],
+    [-0.105, -0.005, 0.114], [0.105, -0.005, 0.114], [0.162, 0.015, 0.012],
   ];
   for (const [x, y, z] of pouchPositions) {
-    box(hips, 0.060, 0.075, 0.045, leather, [x * hip, y, z * hip]);
-    box(hips, 0.063, 0.022, 0.048, leather, [x * hip, y + 0.030, z * hip + 0.002]);
-    box(hips, 0.012, 0.018, 0.050, metal, [x * hip, y + 0.012, z * hip + 0.003]);
+    box(hips, 0.058, 0.072, 0.042, leather, [x * hip, y, z * hip]);
+    box(hips, 0.061, 0.020, 0.045, leather, [x * hip, y + 0.028, z * hip + 0.002]);
+    box(hips, 0.012, 0.018, 0.047, metal, [x * hip, y + 0.012, z * hip + 0.003]);
   }
 }
 
@@ -217,7 +219,8 @@ function addOutfitDetails(chestG, spine, def, mats, chestR, waistR, bellyR) {
   const isRef = def.id === 'ashan';
   const isNadeeka = def.id === 'nadeeka';
   const isBhanuka = def.id === 'bhanuka';
-  const frontZ = chestR + 0.006;
+  // Match the chest lathe's elliptical Z scale (0.78) so outfit details sit flush against the torso.
+  const frontZ = chestR * 0.78 + 0.008;
 
   if (isNadeeka) {
     // Loose blue button-up shirt, open collar, placket and chest pocket.
@@ -231,19 +234,23 @@ function addOutfitDetails(chestG, spine, def, mats, chestR, waistR, bellyR) {
     box(chestG, 0.066, 0.078, 0.012, topDark, [0.078, 0.155, frontZ]);
     box(chestG, 0.070, 0.022, 0.014, top, [0.078, 0.190, frontZ + 0.003]);
     const hemR = bellyR * 1.02;
-    cylinder(spine, hemR, hemR * 1.03, 0.065, top, [0, -0.075, 0], 18);
-    torus(spine, hemR, 0.008, topDark, [0, -0.105, 0]);
+    const hem = cylinder(spine, hemR, hemR * 1.03, 0.065, top, [0, -0.075, 0], 20);
+    hem.scale.set(1.08, 1, 0.86);
+    const hemRim = torus(spine, hemR, 0.008, topDark, [0, -0.105, 0]);
+    hemRim.scale.set(1.08, 0.86, 1);
   } else if (isBhanuka) {
-    // Fitted gray tee with a dark-brown tactical harness.
-    torus(spine, waistR * 1.05, 0.009, topDark, [0, -0.075, 0]);
+    // Fitted gray tee with a dark-brown tactical harness seated flush against the elliptical torso.
+    const waistRim = torus(spine, waistR * 1.04, 0.009, topDark, [0, -0.075, 0]);
+    waistRim.scale.set(1.08, 0.86, 1);
+    const strapZ = chestR * 0.73;
     for (const s of [-1, 1]) {
-      const x = s * chestR * 0.62;
-      box(chestG, 0.035, 0.31, 0.018, leather, [x, 0.14, chestR * 0.88], [0, 0, s * 0.08]);
-      box(chestG, 0.035, 0.31, 0.018, leather, [x, 0.14, -chestR * 0.88], [0, 0, s * -0.08]);
-      box(chestG, 0.035, 0.025, chestR * 1.82, leather, [x, 0.305, 0]);
-      box(chestG, 0.045, 0.035, 0.022, metal, [x, 0.075, chestR * 0.91]);
+      const x = s * chestR * 0.56;
+      box(chestG, 0.035, 0.30, 0.016, leather, [x, 0.14, strapZ], [0, 0, s * 0.07]);
+      box(chestG, 0.035, 0.30, 0.016, leather, [x, 0.14, -strapZ], [0, 0, s * -0.07]);
+      box(chestG, 0.035, 0.022, strapZ * 2.02, leather, [x, 0.30, 0]);
+      box(chestG, 0.044, 0.032, 0.020, metal, [x, 0.075, strapZ + 0.010]);
     }
-    box(chestG, chestR * 1.28, 0.026, 0.018, leather, [0, 0.075, chestR * 0.91]);
+    box(chestG, chestR * 1.18, 0.024, 0.016, leather, [0, 0.075, strapZ + 0.008]);
   } else if (isRef) {
     // White polo with navy collar/sleeve trim, chest crest and whistle lanyard.
     for (const s of [-1, 1]) {
@@ -539,9 +546,22 @@ export function buildHumanoid(def, opts = {}) {
     sphere(headG, 0.013, mats.skinDark, [s * 0.108, 0.07, 0.012], [0.45, 0.75, 0.35], 8);
   }
 
-  // A small 3D nose gives the face depth in addition to the painted features.
-  sphere(headG, 0.018, mats.skin, [0, 0.075, 0.113], [0.65, 0.90, 0.70], 10);
+  // A sculpted 3D nose bridge & brow ridge give the face true depth in profile and 3/4 views.
+  const bridge = box(headG, 0.015, 0.036, 0.018, mats.skin, [0, 0.088, 0.110], [0.16, 0, 0]);
+  bridge.castShadow = true;
+  sphere(headG, 0.017, mats.skin, [0, 0.072, 0.114], [0.70, 0.85, 0.72], 10);
   for (const s of [-1, 1]) sphere(headG, 0.004, mats.skinDark, [s * 0.009, 0.058, 0.122], [1, 0.6, 0.5], 8);
+
+  // Brow ridge and 3D eyes (sclera + iris) positioned in recessed sockets.
+  const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.25, metalness: 0.0 });
+  const irisMat = new THREE.MeshStandardMaterial({ color: C.eye || 0x1c1410, roughness: 0.15, metalness: 0.08 });
+  for (const s of [-1, 1]) {
+    sphere(headG, 0.022, mats.skin, [s * 0.036, 0.126, 0.104], [1.35, 0.42, 0.55], 10);
+    const eyeSclera = sphere(headG, 0.014, scleraMat, [s * 0.036, 0.108, 0.104], [1.05, 0.82, 0.75], 10);
+    eyeSclera.castShadow = false;
+    const eyeIris = sphere(headG, 0.007, irisMat, [s * 0.036, 0.108, 0.113], [1, 1, 0.5], 8);
+    eyeIris.castShadow = false;
+  }
 
   // Beard volume and moustache; the canvas face supplies the fine detail.
   if (faceDef.beard) {
