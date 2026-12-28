@@ -277,6 +277,20 @@ export class Referee {
     this.body.position.y = p.by;
     this.body.position.z = p.bz;
 
+    // Relaxed, alert officiating breathing, hip weight shift, and reactive head turns.
+    this._secT = (this._secT || 0) + dt;
+    const rt = this._secT;
+    const rBreath = Math.sin(rt * 2.0);
+    j.chest.scale.set(1 + rBreath * 0.012, 1 + rBreath * 0.006, 1 + rBreath * 0.014);
+    if (this.mode === 'idle') {
+      const shift = Math.sin(rt * 0.7) * 0.018;
+      j.hips.position.x += shift;
+      j.hips.rotation.z += shift * 0.5;
+      j.spine.rotation.z -= shift * 0.3;
+      j.head.rotation.y += Math.sin(rt * 0.95) * 0.14;
+      j.head.rotation.x += Math.sin(rt * 0.55) * 0.03;
+    }
+
     // Keep Ashan's shoes planted while he walks, counts and raises a hand.
     if (Math.abs(p.bp) < 0.05) {
       this.group.updateWorldMatrix(true, true);

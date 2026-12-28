@@ -517,6 +517,7 @@ export class Fighter {
     // ---------------- animation
     this.samplePose(dt);
     this.applyPose();
+    this._applySecondaryMotion(dt);
     this.updateFootPin(dt);
     this.body.position.y += this._pinY;
 
@@ -578,4 +579,47 @@ export class Fighter {
   playVictory() { this.state = 'victory'; this.stateT = 0; this.play('victory', 0.15, 1); this.setFace('victory'); }
   playDefeat() { this.state = 'defeat'; this.stateT = 0; this.play('defeat', 0.2, 1); this.setFace('defeat'); }
   playIntro() { this.state = 'intro'; this.stateT = 0; this.play('intro', 0.15, 1); this.setFace('stern'); }
+
+  // Character-specific breathing, idle bounce/rigidity, weight transfer, and muscle flex.
+  _applySecondaryMotion(dt) {
+    this._secT = (this._secT || 0) + dt;
+    const t = this._secT;
+    const j = this.joints;
+    const isNadeeka = this.def.id === 'nadeeka';
+    const isBhanuka = this.def.id === 'bhanuka';
+    const tired = this.hp < 35 ? 1.45 : 1.0;
+
+    // Breathing rhythm: Nadeeka is heavier/slower with fuller bounce; Bhanuka is tighter/sharper.
+    const breathFreq = (isNadeeka ? 2.1 : 2.8) * tired;
+    const breath = Math.sin(t * breathFreq);
+    const chestScale = 1 + breath * (isNadeeka ? 0.018 : 0.014) * tired;
+    j.chest.scale.set(chestScale, 1 + breath * 0.008, 1 + breath * 0.018);
+
+    if (this.state === 'idle') {
+      if (isNadeeka) {
+        // Heavier, bouncy idle with deliberate side-to-side weight transfer.
+        const bounce = Math.abs(Math.sin(t * 2.6)) * 0.018;
+        const sway = Math.sin(t * 1.3) * 0.025;
+        j.hips.position.y -= bounce;
+        j.hips.position.x += sway * 0.4;
+        j.hips.rotation.z += sway * 0.6;
+        j.spine.rotation.z -= sway * 0.35;
+        j.shL.rotation.z += Math.sin(t * 2.6) * 0.03;
+        j.shR.rotation.z -= Math.sin(t * 2.6) * 0.03;
+      } else if (isBhanuka) {
+        // Sharp, rigid combat idle with subtle controlled guard breathing.
+        const pulse = Math.sin(t * 3.1) * 0.008;
+        j.chest.rotation.x += pulse;
+        j.shL.rotation.x += pulse * 1.6;
+        j.shR.rotation.x -= pulse * 1.1;
+        j.hips.position.y += Math.sin(t * 1.55) * 0.005;
+      }
+    }
+
+    // Subtle muscle flex during active strikes and blocks.
+    const flexTarget = (this.state === 'attack' || this.state === 'block') ? 1.055 : 1.0;
+    this._flex = damp(this._flex || 1.0, flexTarget, 14, dt);
+    j.shL.scale.setScalar(this._flex);
+    j.shR.scale.setScalar(this._flex);
+  }
 }

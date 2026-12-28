@@ -433,12 +433,12 @@ export function buildHumanoid(def, opts = {}) {
 
   const pelvis = lathe(hips, [
     [0.001, -0.15],
-    [0.090 * B.hip, -0.15],
-    [0.145 * B.hip, -0.10],
-    [0.150 * B.hip, 0.02],
-    [0.130 * B.hip, 0.11],
+    [0.095 * B.hip, -0.15],
+    [0.148 * B.hip, -0.09],
+    [0.154 * B.hip, 0.02],
+    [0.132 * B.hip, 0.11],
     [0.001, 0.14],
-  ], mats.pants, [0, 0, 0], [1, 1, 1], 18);
+  ], mats.pants, [0, 0, 0], [1.08, 1, 0.84], 22);
   pelvis.castShadow = true;
   parts.pelvisMesh = pelvis;
   addBeltAndPouches(hips, def, mats.leather, mats.metal, mats.pants);
@@ -456,18 +456,36 @@ export function buildHumanoid(def, opts = {}) {
   const chestR = 0.158 * B.bulk * B.chest;
   const waistR = 0.135 * B.bulk * B.waist;
   const bellyR = 0.150 * B.bulk * B.belly;
+  // Elliptical torso cross-section reads like a real human ribcage/back instead of a round barrel.
   const chest = lathe(chestG, [
     [0.001, -0.23],
-    [bellyR * 0.78, -0.23],
+    [bellyR * 0.80, -0.23],
     [bellyR, -0.14],
-    [waistR * 0.96, -0.04],
-    [chestR * 0.92, 0.07],
-    [chestR * 1.04, 0.16],
-    [chestR * 0.82, 0.23],
+    [waistR * 0.94, -0.04],
+    [chestR * 0.94, 0.07],
+    [chestR * 1.08, 0.16],
+    [chestR * 0.88, 0.23],
     [0.001, 0.25],
-  ], mats.top, [0, 0.12, 0], [1, 1, 1], 20);
+  ], mats.top, [0, 0.12, 0], [1.14, 1, 0.78], 24);
   parts.chestMesh = chest;
   parts.torsoMesh = chest;
+
+  // Subtle pectoral shaping for muscular chest silhouette (stronger on Bhanuka).
+  const pecScale = def.id === 'bhanuka' ? 1.12 : (def.id === 'nadeeka' ? 0.98 : 0.90);
+  for (const s of [-1, 1]) {
+    sphere(
+      chestG, 0.072 * B.bulk * B.chest * pecScale, mats.top,
+      [s * chestR * 0.44, 0.185, chestR * 0.56],
+      [1.15, 0.78, 0.58], 14,
+    );
+    // Trapezius slope connecting neck base cleanly to shoulder line.
+    sphere(
+      chestG, 0.068 * B.bulk, mats.top,
+      [s * chestR * 0.58, 0.255, -0.015],
+      [1.22, 0.52, 0.76], 12,
+    );
+  }
+
   // A separate abdominal profile gives Nadeeka's fuller midsection a soft
   // transition into the waist instead of a straight cylinder.
   lathe(spine, [
@@ -476,7 +494,7 @@ export function buildHumanoid(def, opts = {}) {
     [bellyR, -0.02],
     [waistR * 0.98, 0.10],
     [0.001, 0.13],
-  ], mats.top, [0, 0.02, 0], [1, 1, 1], 18);
+  ], mats.top, [0, 0.02, 0], [1.08, 1, 0.86], 20);
   addOutfitDetails(chestG, spine, def, mats, chestR, waistR, bellyR);
 
   // ---- neck and head
@@ -584,14 +602,21 @@ export function buildHumanoid(def, opts = {}) {
     g['sh' + side] = sh;
 
     const upperR = 0.052 * B.bulk * B.arm;
+    // Rounded deltoid cap connects the shoulder smoothly into the chest/trap silhouette.
+    sphere(sh, upperR * 1.24, mats.top, [0, -0.01, 0], [1.06, 1.0, 0.96], 14);
     limb(sh, upperR, 0.16, mats.skin);
+    // Subtle bicep/tricep contour.
+    sphere(sh, upperR * 0.96, mats.skin, [0, -0.115, 0.012], [0.92, 1.38, 0.94], 12);
 
     const el = new THREE.Group();
     el.position.y = -RIG.upperArm;
     sh.add(el);
     g['elb' + side] = el;
     const foreR = 0.046 * B.bulk * B.forearm;
+    // Smooth elbow joint cap prevents gaps when the arm bends tightly.
+    sphere(el, foreR * 0.98, mats.skin, [0, 0, 0], [1, 0.96, 0.96], 12);
     limb(el, foreR, 0.14, mats.skin);
+    sphere(el, foreR * 0.96, mats.skin, [0, -0.085, 0.008], [0.92, 1.28, 0.92], 12);
 
     const fist = new THREE.Group();
     fist.position.y = -RIG.forearm;
@@ -613,6 +638,8 @@ export function buildHumanoid(def, opts = {}) {
     g['hip' + side] = hip;
 
     const thighR = 0.078 * B.bulk * B.leg;
+    // Quad/glute hip cap blends the thigh into the pelvis.
+    sphere(hip, thighR * 1.04, mats.pants, [0, -0.02, 0], [1.0, 0.92, 1.02], 14);
     limb(hip, thighR, 0.25, mats.pants);
 
     const knee = new THREE.Group();
@@ -620,7 +647,11 @@ export function buildHumanoid(def, opts = {}) {
     hip.add(knee);
     g['knee' + side] = knee;
     const shinR = 0.056 * B.bulk * B.leg;
+    // Smooth knee joint cap prevents gaps on deep stances and high kicks.
+    sphere(knee, shinR * 1.04, mats.pants, [0, 0, 0.005], [1, 0.95, 0.98], 12);
     limb(knee, shinR, 0.24, mats.pants);
+    // Calf muscle fullness behind the shin.
+    sphere(knee, shinR * 0.96, mats.pants, [0, -0.14, -0.014], [0.92, 1.35, 0.96], 12);
 
     const ank = new THREE.Group();
     ank.position.y = -RIG.shin;
