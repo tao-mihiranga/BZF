@@ -74,30 +74,33 @@ class Game {
   _initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x18102a);
-    this.scene.fog = new THREE.Fog(0x3a2140, 22, 72);
+    this.scene.fog = new THREE.FogExp2(0x3a2140, 0.018);
 
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 220);
     this.camera.position.copy(this.camPos);
     this._configureCamera();
 
     // lights
-    const hemi = new THREE.HemisphereLight(0x9a7bd0, 0x3a2418, 0.55);
+    const hemi = new THREE.HemisphereLight(0x9a7bd0, 0x3a2418, 0.58);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffb37a, 1.75);
+    const key = new THREE.DirectionalLight(0xffb87e, 1.95);
     key.position.set(7, 12, 5);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    key.shadow.camera.left = -8; key.shadow.camera.right = 8;
-    key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
-    key.shadow.camera.near = 2; key.shadow.camera.far = 32;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.03;
-    key.shadow.radius = 4;
+    key.shadow.camera.left = -7; key.shadow.camera.right = 7;
+    key.shadow.camera.top = 7; key.shadow.camera.bottom = -7;
+    key.shadow.camera.near = 2; key.shadow.camera.far = 30;
+    key.shadow.bias = -0.00035;
+    key.shadow.normalBias = 0.028;
+    key.shadow.radius = 3.5;
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x6a80ff, 0.85);
+    const rim = new THREE.DirectionalLight(0x6a80ff, 0.92);
     rim.position.set(-8, 5, -7);
     this.scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xffd0b0, 0.35);
+    const warmRim = new THREE.DirectionalLight(0xffa45b, 0.55);
+    warmRim.position.set(6, 4.5, -8);
+    this.scene.add(warmRim);
+    const fill = new THREE.DirectionalLight(0xffd0b0, 0.36);
     fill.position.set(0, 4, 10);
     this.scene.add(fill);
 
