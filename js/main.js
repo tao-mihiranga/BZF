@@ -13,6 +13,7 @@ import { Arena } from './arena.js';
 import { Fighter } from './fighter.js';
 import { Referee } from './referee.js';
 import { AIController } from './ai.js';
+import { MODEL_MANIFEST, loadCharacterModel } from './modelLoader.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { AUDIO } from './audio.js';
@@ -130,6 +131,24 @@ class Game {
     // referee
     this.referee = new Referee(this.scene);
     this.referee.reset();
+
+    // Probe external GLB manifest (logs clear status & falls back cleanly if unavailable)
+    this.modelAssets = {};
+    for (const id of Object.keys(MODEL_MANIFEST)) {
+      loadCharacterModel(id).then((res) => { this.modelAssets[id] = res; });
+    }
+
+    // Toggleable Character Inspector camera presets (front | side | face)
+    this.inspector = null;
+    window.BZFInspector = {
+      manifest: MODEL_MANIFEST,
+      view: (id = 'bhanuka', preset = 'front') => {
+        this.inspector = { id, preset };
+      },
+      off: () => {
+        this.inspector = null;
+      },
+    };
 
     // composer
     this.composer = new EffectComposer(this.renderer);
@@ -701,7 +720,25 @@ class Game {
     const portrait = this.camera.aspect < 0.85;
     const showcase = this.camMode === 'select' || this.camMode === 'versus';
 
-    if (this.camMode === 'orbit') {
+    if (this.inspector) {
+      const { id, preset } = this.inspector;
+      const actor = id === 'ashan'
+        ? this.referee
+        : (this.p1?.def?.id === id ? this.p1 : (this.p2?.def?.id === id ? this.p2 : this.showcasePair?.[id]));
+      const ax = actor?.pos?.x ?? actor?.group?.position?.x ?? 0;
+      const az = actor?.pos?.z ?? actor?.group?.position?.z ?? 0;
+      const h = id === 'bhanuka' ? 1.85 : (id === 'ashan' ? 1.72 : 1.50);
+      if (preset === 'side') {
+        targetPos.set(ax + 2.5, h * 0.58, az);
+        targetLook.set(ax, h * 0.52, az);
+      } else if (preset === 'face') {
+        targetPos.set(ax, h * 0.88, az + 0.95);
+        targetLook.set(ax, h * 0.86, az);
+      } else {
+        targetPos.set(ax, h * 0.62, az + 2.65);
+        targetLook.set(ax, h * 0.52, az);
+      }
+    } else if (this.camMode === 'orbit') {
       this.orbitT += dt * 0.12;
       const r = 6.6;
       targetPos.set(Math.cos(this.orbitT) * r, 2.3 + Math.sin(this.orbitT * 0.7) * 0.3, Math.sin(this.orbitT) * r);
