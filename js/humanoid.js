@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { createFace } from './face.js';
+import { createSkinMaterial, createPBRMaterial, displaceGeometry } from './pbr.js';
 
 export const RIG = {
   hipY: 0.95,
@@ -100,9 +101,11 @@ function rodBetween(parent, a, b, radius, material) {
 }
 
 function addHairCap(headG, hairMat, shape) {
+  const capGeo = new THREE.SphereGeometry(0.121, 24, 16, 0, TAU, 0, Math.PI * 0.38);
+  displaceGeometry(capGeo, 0.004, 24, 3);
   const cap = addMesh(
     headG,
-    new THREE.SphereGeometry(0.121, 20, 12, 0, TAU, 0, Math.PI * 0.38),
+    capGeo,
     hairMat,
     [0, 0.082, -0.012],
     [shape.x, shape.y, shape.z],
@@ -114,7 +117,9 @@ function addHairCap(headG, hairMat, shape) {
 function addHair(headG, def, hairMat, shape) {
   addHairCap(headG, hairMat, shape);
   // Back/side volume stays behind the curved face plane.
-  sphere(headG, 0.105, hairMat, [0, 0.09, -0.055], [shape.x, shape.y, shape.z * 0.75], 14);
+  const backGeo = new THREE.SphereGeometry(0.105, 16, 12);
+  displaceGeometry(backGeo, 0.0035, 22, 7);
+  addMesh(headG, backGeo, hairMat, [0, 0.09, -0.055], [shape.x, shape.y, shape.z * 0.75]);
   const style = def.hair || 'short';
 
   if (style === 'curly') {
@@ -156,8 +161,9 @@ function addHair(headG, def, hairMat, shape) {
 function addGlasses(headG, def, frameMat) {
   if (!def.glasses) return;
   const thick = def.glassesThick ? 0.008 : 0.005;
-  const lensMat = new THREE.MeshBasicMaterial({
-    color: 0xb9d5df, transparent: true, opacity: 0.12,
+  const lensMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc2dce8, transparent: true, opacity: 0.16,
+    roughness: 0.08, metalness: 0.1, clearcoat: 1.0, clearcoatRoughness: 0.05,
     side: THREE.DoubleSide, depthWrite: false,
   });
   const lensW = 0.060;
@@ -329,8 +335,10 @@ function addLegDetails(hip, knee, foot, def, side, mats, B, thighR, shinR) {
   }
 
   if (isNadeeka) {
-    // Heavy dark-gray knee pads and dark-brown shin wraps.
-    sphere(knee, 0.065 * B.bulk, pad, [0, -0.025, 0.055], [1, 0.75, 0.35], 12);
+    // Heavy dark-gray knee pads with subtle worn noise displacement and dark-brown shin wraps.
+    const padGeo = new THREE.SphereGeometry(0.065 * B.bulk, 14, 12);
+    displaceGeometry(padGeo, 0.0028, 30, 13);
+    addMesh(knee, padGeo, pad, [0, -0.025, 0.055], [1, 0.75, 0.35]);
     torus(knee, 0.064 * B.bulk, 0.008, pad, [0, -0.02, 0]);
     cylinder(knee, shinR * 1.10, shinR * 1.10, 0.15, leather, [0, -0.20, 0], 12);
     for (let i = 0; i < 3; i++) torus(knee, shinR * 1.12, 0.005, leather, [0, -0.14 - i * 0.055, 0]);
@@ -391,24 +399,26 @@ export function buildHumanoid(def, opts = {}) {
   const g = {};
   const parts = {};
 
+  const topType = def.id === 'nadeeka' ? 'oxford' : (def.id === 'ashan' ? 'pique' : 'jersey');
+  const pantsType = def.id === 'ashan' ? 'jersey' : 'twill';
   const mats = {
-    skin: mat(C.skin, { rough: 0.55 }),
-    skinDark: mat(C.skinDark || C.skin, { rough: 0.60 }),
-    hair: mat(C.hair, { rough: 0.52 }),
-    top: mat(C.top, { rough: 0.78 }),
-    topDark: mat(C.topDark || C.top, { rough: 0.80 }),
-    pants: mat(C.pants, { rough: 0.82 }),
-    pantsDark: mat(C.pantsDark || C.pants, { rough: 0.84 }),
+    skin: createSkinMaterial(C.skin, { rough: 0.52 }),
+    skinDark: createSkinMaterial(C.skinDark || C.skin, { rough: 0.56 }),
+    hair: createPBRMaterial('hair', C.hair, { rough: 0.48, repeat: 2, normalScale: 0.6 }),
+    top: createPBRMaterial(topType, C.top, { rough: 0.78, repeat: 2, normalScale: 0.45 }),
+    topDark: createPBRMaterial(topType, C.topDark || C.top, { rough: 0.80, repeat: 2, normalScale: 0.45 }),
+    pants: createPBRMaterial(pantsType, C.pants, { rough: 0.82, repeat: 2, normalScale: 0.55 }),
+    pantsDark: createPBRMaterial(pantsType, C.pantsDark || C.pants, { rough: 0.84, repeat: 2, normalScale: 0.55 }),
     accent: mat(C.accent, { rough: 0.50 }),
-    leather: mat(C.leather || 0x3a281d, { rough: 0.68 }),
-    wrap: mat(C.wrap || 0xd8c49c, { rough: 0.86 }),
-    glove: mat(C.gloves || 0x303238, { rough: 0.72 }),
-    metal: mat(C.metal || 0x9a9a9a, { rough: 0.32, metal: 0.82 }),
-    navy: mat(C.navy || 0x17243c, { rough: 0.72 }),
-    pad: mat(C.pads || 0x3f4445, { rough: 0.76 }),
-    boot: mat(C.boots || C.leather || 0x6b4430, { rough: 0.66 }),
-    sole: mat(C.sole || 0x25282d, { rough: 0.80 }),
-    shoe: mat(C.shoes || 0x3f444b, { rough: 0.62 }),
+    leather: createPBRMaterial('leather', C.leather || 0x3a281d, { rough: 0.62, repeat: 2, normalScale: 0.65 }),
+    wrap: createPBRMaterial('wrap', C.wrap || 0xd8c49c, { rough: 0.86, repeat: 2, normalScale: 0.7 }),
+    glove: createPBRMaterial('leather', C.gloves || 0x303238, { rough: 0.68, repeat: 2, normalScale: 0.55 }),
+    metal: createPBRMaterial('metal', C.metal || 0x9a9a9a, { rough: 0.28, metal: 0.86, normalScale: 0.35 }),
+    navy: createPBRMaterial('pique', C.navy || 0x17243c, { rough: 0.72, repeat: 2, normalScale: 0.4 }),
+    pad: createPBRMaterial('leather', C.pads || 0x3f4445, { rough: 0.74, repeat: 2, normalScale: 0.6 }),
+    boot: createPBRMaterial('leather', C.boots || C.leather || 0x6b4430, { rough: 0.62, repeat: 2, normalScale: 0.7 }),
+    sole: createPBRMaterial('leather', C.sole || 0x25282d, { rough: 0.82, repeat: 2, normalScale: 0.5 }),
+    shoe: createPBRMaterial('leather', C.shoes || 0x3f444b, { rough: 0.58, repeat: 2, normalScale: 0.45 }),
   };
 
   const group = new THREE.Group();

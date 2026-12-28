@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { rand, pick, clamp, damp, TAU, makeCanvas, glowTexture } from './utils.js';
+import { createAtmosphericSky, createVolumetricShafts, getPBRTextures } from './pbr.js';
 
 function stoneTexture() {
   const c = makeCanvas(512, 512);
@@ -169,18 +170,17 @@ export class Arena {
 
   // ------------------------------------------------------------------ sky
   _buildSky() {
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(90, 32, 18),
-      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false })
-    );
-    this.scene.add(sky);
+    this.sky = createAtmosphericSky(92);
+    this.scene.add(this.sky.mesh);
+
+    this.shafts = createVolumetricShafts(this.scene);
 
     const sun = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTexture(), color: 0xffa050, transparent: true, opacity: 0.85,
+      map: glowTexture(), color: 0xffb060, transparent: true, opacity: 0.72,
       blending: THREE.AdditiveBlending, fog: false, depthWrite: false,
     }));
-    sun.position.set(-38, 9, -70);
-    sun.scale.setScalar(34);
+    sun.position.set(32, 12, -68);
+    sun.scale.setScalar(28);
     this.scene.add(sun);
     this.sun = sun;
   }
@@ -261,12 +261,21 @@ export class Arena {
     earth.receiveShadow = true;
     this.scene.add(earth);
 
-    // stone platform
-    const stone = stoneTexture();
-    stone.repeat.set(3, 3);
+    // stone platform with procedural PBR albedo, normal & roughness maps
+    const stonePBR = getPBRTextures('stone', 0x5c4f48, { repeat: 3, size: 256 });
+    const platMat = stonePBR
+      ? new THREE.MeshStandardMaterial({
+          map: stonePBR.map,
+          normalMap: stonePBR.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: stonePBR.roughnessMap,
+          roughness: 0.9,
+          metalness: 0.03,
+        })
+      : new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.85, metalness: 0.02 });
     const plat = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.3, 5.75, 0.36, 56),
-      new THREE.MeshStandardMaterial({ map: stone, roughness: 0.85, metalness: 0.02 })
+      new THREE.CylinderGeometry(5.3, 5.75, 0.36, 64),
+      platMat
     );
     plat.position.y = -0.18;
     plat.receiveShadow = true;
@@ -283,11 +292,12 @@ export class Arena {
     this.rim = rim;
 
     // center emblem
+    const embTex = emblemTexture();
     const emb = new THREE.Mesh(
       new THREE.CircleGeometry(2.35, 48),
       new THREE.MeshStandardMaterial({
-        map: emblemTexture(), transparent: true, roughness: 0.6,
-        emissive: 0xff9030, emissiveMap: emblemTexture(), emissiveIntensity: 0.25,
+        map: embTex, transparent: true, roughness: 0.6,
+        emissive: 0xff9030, emissiveMap: embTex, emissiveIntensity: 0.25,
         polygonOffset: true, polygonOffsetFactor: -2,
       })
     );
@@ -299,21 +309,36 @@ export class Arena {
 
   // -------------------------------------------------- pillars & torches
   _buildPillarsAndTorches() {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6a5a50, roughness: 0.9 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x7a6a5c, roughness: 0.85 });
+    const pillarPBR = getPBRTextures('stone', 0x6a5a50, { repeat: 2, size: 128 });
+    const stoneMat = pillarPBR
+      ? new THREE.MeshStandardMaterial({
+          map: pillarPBR.map,
+          normalMap: pillarPBR.normalMap,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: pillarPBR.roughnessMap,
+          roughness: 0.9,
+          metalness: 0.02,
+        })
+      : new THREE.MeshStandardMaterial({ color: 0x6a5a50, roughness: 0.9 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x7a6a5c, roughness: 0.85, metalness: 0.04 });
     const spots = [[-4.9, -2.3], [4.9, -2.3], [-4.9, 2.3], [4.9, 2.3]];
     const flameTex = flameTexture();
     spots.forEach(([x, z], i) => {
       const pil = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.6, 12), stoneMat);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.6, 16), stoneMat);
       shaft.position.y = 1.8;
       shaft.castShadow = true;
+      shaft.receiveShadow = true;
       pil.add(shaft);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.24, 0.8), capMat);
       cap.position.y = 3.7;
+      cap.castShadow = true;
+      cap.receiveShadow = true;
       pil.add(cap);
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.3, 0.85), capMat);
       base.position.y = 0.15;
+      base.castShadow = true;
+      base.receiveShadow = true;
       pil.add(base);
       pil.position.set(x, 0, z);
       this.scene.add(pil);
@@ -566,7 +591,9 @@ export class Arena {
     }
     this.embers.geometry.attributes.position.needsUpdate = true;
 
-    // rim pulse
+    // rim pulse & atmospheric sky / volumetric shaft animation
     this.rim.material.opacity = 0.4 + Math.sin(t * 2.2) * 0.12 + this.cheer * 0.25;
+    if (this.sky?.uniforms?.uTime) this.sky.uniforms.uTime.value = t;
+    if (this.shafts?.uniforms?.uTime) this.shafts.uniforms.uTime.value = t;
   }
 }
