@@ -64,9 +64,9 @@ export const CHARACTERS = {
       browWidth: 7, browColor: '#11100f', facialHairColor: '#11100f',
     },
     body: {
-      shoulder: 1.22, bulk: 0.90, hip: 0.90, height: 1.08,
-      chest: 1.10, waist: 0.82, belly: 0.78,
-      arm: 0.95, forearm: 0.92, leg: 1.04, hand: 0.96,
+      shoulder: 1.24, bulk: 0.92, hip: 0.90, height: 1.12,
+      chest: 1.12, waist: 0.80, belly: 0.78,
+      arm: 0.98, forearm: 0.95, leg: 1.12, hand: 0.96,
     },
     stats: { power: 5, speed: 3, range: 3 },
     specialType: 'rush',

@@ -435,28 +435,46 @@ export class Arena {
   // ----------------------------------------------------------------- crowd
   _buildCrowd() {
     const COUNT = 66;
-    const bodyGeo = new THREE.CapsuleGeometry(0.11, 0.3, 4, 8);
-    const headGeo = new THREE.SphereGeometry(0.085, 10, 8);
-    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
-    const headMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+    // Sculpted spectator torso silhouette with distinct shoulders, chest, and tapered waist (no pill pegs).
+    const torsoProfile = [
+      new THREE.Vector2(0.001, -0.26),
+      new THREE.Vector2(0.105, -0.25),
+      new THREE.Vector2(0.118, -0.10),
+      new THREE.Vector2(0.128, 0.04),
+      new THREE.Vector2(0.168, 0.14), // broad distinct shoulders
+      new THREE.Vector2(0.145, 0.21),
+      new THREE.Vector2(0.055, 0.24), // neck base
+      new THREE.Vector2(0.001, 0.25),
+    ];
+    const bodyGeo = new THREE.LatheGeometry(torsoProfile, 12);
+    bodyGeo.scale(1.08, 1.0, 0.68);
+    bodyGeo.computeVertexNormals();
+    const headGeo = new THREE.SphereGeometry(0.088, 12, 10);
+    headGeo.scale(0.92, 1.06, 0.96);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.02, fog: true });
+    const headMat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.01, fog: true });
     const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, COUNT);
     const heads = new THREE.InstancedMesh(headGeo, headMat, COUNT);
-    const palette = [0x8a4a3a, 0x3a5a8a, 0x6a6a72, 0x4a7a52, 0xa88a4a, 0x7a4a6a, 0x9a5a3a, 0x2a6a6a, 0xb0a080, 0x5a4a7a];
-    const skinTones = [0xd99a6c, 0xc98a5e, 0xa86b42, 0x8a5a3a, 0xe0aa80];
-    const m = new THREE.Matrix4();
+    // Slightly muted dusk palette so foreground fighters pop clearly.
+    const palette = [0x58322a, 0x2a3c58, 0x464850, 0x324d38, 0x6a5832, 0x4e3246, 0x623a28, 0x224648, 0x6d6452, 0x3d3252];
+    const skinTones = [0xb88058, 0xa8704a, 0x8d5a38, 0x72482e, 0xc28a62];
     const col = new THREE.Color();
     let i = 0;
     const rows = [
-      { z: -4.7, y: 0.42, n: 26, x0: -5.4, x1: 5.4 },
-      { z: -5.7, y: 0.86, n: 24, x0: -5.8, x1: 5.8 },
-      { z: -6.7, y: 1.30, n: 16, x0: -5.2, x1: 5.2 },
+      { z: -4.8, y: 0.44, n: 26, x0: -5.5, x1: 5.5 },
+      { z: -5.8, y: 0.88, n: 24, x0: -5.9, x1: 5.9 },
+      { z: -6.8, y: 1.32, n: 16, x0: -5.3, x1: 5.3 },
     ];
     for (const row of rows) {
       for (let k = 0; k < row.n && i < COUNT; k++, i++) {
-        const x = row.x0 + (row.x1 - row.x0) * (k / (row.n - 1)) + rand(-0.12, 0.12);
+        const x = row.x0 + (row.x1 - row.x0) * (k / (row.n - 1)) + rand(-0.14, 0.14);
+        const hScale = rand(0.90, 1.12);
+        const wScale = rand(0.88, 1.14);
         this.crowd.push({
-          x, y: row.y, z: row.z + rand(-0.1, 0.1),
-          phase: rand(0, TAU), speed: rand(1.6, 2.6), i,
+          x, y: row.y, z: row.z + rand(-0.12, 0.12),
+          phase: rand(0, TAU), speed: rand(1.6, 2.6),
+          sx: wScale, sy: hScale, yaw: rand(-0.22, 0.22), i,
         });
         col.set(pick(palette));
         bodies.setColorAt(i, col);
@@ -473,6 +491,7 @@ export class Arena {
     this._crowdQ = new THREE.Quaternion();
     this._crowdV = new THREE.Vector3();
     this._crowdS = new THREE.Vector3(1, 1, 1);
+    this._crowdAxisY = new THREE.Vector3(0, 1, 0);
   }
 
   // --------------------------------------------------------- dust & embers
@@ -552,15 +571,17 @@ export class Arena {
     }
 
     // crowd bob
-    const cheerAmp = 0.05 + this.cheer * 0.35;
+    const cheerAmp = 0.05 + this.cheer * 0.32;
     const m = this._crowdM, q = this._crowdQ, v = this._crowdV, s = this._crowdS;
     for (const c of this.crowd) {
       const bounce = Math.abs(Math.sin(t * c.speed + c.phase)) * cheerAmp;
       v.set(c.x, c.y + bounce, c.z);
-      q.identity();
+      q.setFromAxisAngle(this._crowdAxisY, c.yaw || 0);
+      s.set(c.sx || 1, c.sy || 1, c.sx || 1);
       m.compose(v, q, s);
       this.crowdBodies.setMatrixAt(c.i, m);
-      v.y += 0.42 + bounce * 0.5;
+      v.y += 0.34 * (c.sy || 1) + bounce * 0.45;
+      s.set(1, 1, 1);
       m.compose(v, q, s);
       this.crowdHeads.setMatrixAt(c.i, m);
     }
